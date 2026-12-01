@@ -83,10 +83,11 @@
   `pytest` + 受影响后端的 `*-parity` 回归。
 - 提交前自查 `git diff --stat` 只覆盖本功能；受影响的调用方与测试已同步更新。
 
-## 四、项目定位与架构约束
+## 四、架构约束
 
-**DataAgent** 是规格驱动（Spec-Driven）的企业级 Data Agent：
-自然语言 → 结构化 DSL(JSON) → 确定性 SQL 编译器 → 执行引擎。
+DataAgent 是规格驱动（Spec-Driven）的数据 Agent：自然语言 → DSL → 确定性 SQL → 执行引擎。
+产品特性、架构图与使用方式见 [README.md](README.md) 与
+[guides/architecture.md](docs/guides/architecture.md)。
 
 - **架构铁律**：LLM 仅产出强契约受控 JSON（DSL），严禁直接生成裸 SQL——从根源杜绝幻觉、
   越权与 SQL 注入。
@@ -121,13 +122,10 @@
 
 ## 五、运行环境
 
-- conda 环境名 `dataagent`，Python `3.12.x`（`requires-python >= 3.11`）；conda 管运行时、
-  pip 装开发依赖（`requirements-dev.txt`）。执行任何命令前确认已激活该环境。
+开发环境为 conda `dataagent`（Python `3.12.x`，`requires-python >= 3.11`）：conda 管运行时、
+pip 装 `requirements-dev.txt`。**执行任何命令前先激活该环境。**
 
-```bash
-conda create -n dataagent python=3.12 -y && conda activate dataagent
-pip install -r requirements-dev.txt
-```
+克隆、建环境、装依赖、初始化数仓的完整步骤见 [README.md](README.md) 的「部署与使用指南」。
 
 ## 六、常用命令
 
@@ -138,11 +136,11 @@ black --check .                     # 格式检查（black . 自动修复）
 ruff check .                        # Lint（ruff check --fix . 自动修复）
 python scripts/check_docs_links.py  # 文档相对链接完整性（目录迁移/改名后必跑）
 
-# 数仓重建（幂等）
-python -m mock.init_duckdb          # DuckDB（默认）
-python -m mock.init_mysql           # 需 .env 的 MYSQL_*，库需预先存在
-python -m mock.init_postgres        # 需 POSTGRES_*，库需预先存在
-python -m mock.init_clickhouse      # 需 CLICKHOUSE_*，库需预先存在
+# 数仓重建（幂等；非默认后端需 .env 配置且库已存在，见 README）
+python -m mock.init_duckdb
+python -m mock.init_mysql
+python -m mock.init_postgres
+python -m mock.init_clickhouse
 python -m mock.gmall.seed_extract   # 埋点种子重生成（仅种子变更时）
 
 # 评测（oracle / agent 双模式）
@@ -167,53 +165,48 @@ python -m risk --date 2025-12-31    # 风险巡检（退出码 0 无红项 / 1 �
 
 ```
 semantic/     语义目录 + DSL 契约（Single Source of Truth）
-compiler/     DSL → SQL 确定性编译器（dialect/ 为方言渲染层）
+compiler/     DSL → SQL 确定性编译器（含 dialect/ 方言渲染层）
 agent/        NL → DSL Agent（LLM + 启发式兜底 + 意图路由 + 多轮记忆）
-exec/         SQL 执行与资源治理（审计门 / 超时取消 / 扫描熔断 / LIMIT 上限 /
-              只读连接池 / 结果缓存）+ engine/ 多引擎适配层
+exec/         SQL 执行与资源治理（审计门 / 超时 / 熔断 / LIMIT / 连接池 / 缓存）
+              + engine/ 多引擎适配层
 core/
-  retrieval/       检索门面：DSL 管道 typed Tool、PII 脱敏导出、裸 SQL 守卫、
-                   动态 profiling、结果断言
-  orchestrator/    图式编排（LangGraph 单引擎）：六节点 + 审批门泛化 +
-                   L1-L4 自主性分级 + Subagent fan-out + 反思重规划
-  sandbox/         沙箱代码解释器（AST 静态守卫 + 限权 runner + 可插拔后端）
-  skills/          归因技能包（熵下钻 / 指标分解树 / DTW / Holt-Winters / Shapley）
-eval/         Golden 评测骨架与用例（oracle / agent 双模式）+ 意图路由评测
-mock/         确定性 Gmall 电商 mock 数仓（生成器 + 埋点日志解析入仓）
+  retrieval/       检索门面：typed Tool、PII 脱敏、裸 SQL 守卫、结果断言
+  orchestrator/    图式编排（LangGraph）：六节点 + 审批门 + 自主性分级 + Subagent
+  sandbox/         沙箱代码解释器（AST 守卫 + 限权 runner + 可插拔后端）
+  skills/          归因技能包（下钻 / 分解树 / DTW / Holt-Winters / Shapley）
+eval/         Golden 评测（oracle / agent 双模式）+ 意图路由评测
+mock/         确定性 Gmall mock 数仓（生成器 + 埋点解析入仓）
 present/      展示层（解释 + 可视化推荐）
-risk/         风险巡检与风险报表（确定性零 LLM，CLI：python -m risk）
-security/     权限控制（表 / 列 / 行级 RLS + 生成前作用域收窄 + 会话级安全视图）
-auth/         统一身份认证（JWT + Session + 登录限流）
-audit/        审计快照 + 结构化日志 + 可观测性指标（/api/metrics）
+risk/         风险巡检与报表（确定性零 LLM，CLI：python -m risk）
+security/     权限控制（表 / 列 / 行级 RLS + 会话级安全视图）
+auth/         统一身份认证（JWT + Session + 限流）
+audit/        审计快照 + 结构化日志 + 可观测指标
 persistence/  可选 SQLite KV 状态外置（Session / 澄清槽位 / 限流共享）
-providers/    多模型供应商网关（四协议适配 / API Key 加密存储 / 连通性探测）
-config/       全局配置（settings.py + semantic.json + policies.json + providers.json）
+providers/    多模型供应商网关（四协议适配 + Key 加密存储）
+config/       全局配置（settings / semantic.json / policies / providers）
 tests/        测试（子目录与源码包一一对应；跨层用例与共享 fixture 留在根）
 tools/        工具注册中心与内置工具
-web/          Web 服务与工作台（FastAPI + service 编排链路 + static 前端）
-scripts/      一次性验证入口 + 常驻工具（check_docs_links / backend_matrix /
-              scan_precheck_calibration）
-docs/         项目文档（分类与总索引见 docs/README.md；logs/ 与根目录
-              analytics_sandbox.duckdb 为运行期产物）
+web/          Web 服务与工作台（FastAPI + service 编排 + static 前端）
+scripts/      一次性验证入口 + 常驻工具（check_docs_links / backend_matrix）
+docs/         项目文档（分类与索引见 docs/README.md；logs/ 为运行期产物）
 ```
 
-## 八、确定性要求
+## 八、确定性约束
 
-- 评测锚点 `AS_OF_DATE = 2025-12-31`（数据域 2021-01-01 ~ 2025-12-31），随机种子 42。
-- mock 数仓三原则：种子 42、锚点固定、单 rng 顺序消费——改生成器逻辑须先跑行数 / 指纹
-  对照并重固化 golden（`eval/rebuild_golden.py`）。
+- 评测锚点 `AS_OF_DATE = 2025-12-31`（数据域 2021-01-01 ~ 2025-12-31）、随机种子 42
+  **不得改动**——改了 golden 全部失效。
+- mock 数仓三原则：种子 42、锚点固定、单 rng 顺序消费。改生成器逻辑须先跑行数 / 指纹
+  对照，再重固化 golden（`eval/rebuild_golden.py`）。
 - **golden 评测一律锚定 DuckDB 方言**，不随后端切换。
-- 交易域锚点 `order_detail`，订单数口径 `count_distinct(order_id)`；流量域
-  `fact_page_view / fact_action / fact_display / fact_start` 为独立查询域，跨域查询抛
-  `CompileError`。
+- 业务域锚点（交易域 `order_detail`）、订单数口径、流量域切分与跨域限制见
+  [guides/features.md](docs/guides/features.md)。
 
-## 九、评审落盘规范
+## 九、评审落盘
 
-- 任何评审（PR 评审、代码审计、生产就绪度评审、安全评审等）的落盘文件**必须统一输出到
-  `docs/reviews/`**，严禁散落在项目根目录或其他目录。
-- 命名遵循 `docs/reviews/README.md`：`YYYY-MM-DD-`（ISO）日期前缀 + kebab-case 英文类型
-  与主题；首行标题统一为 `# 评审报告｜<评审类型>：<评审主题>（YYYY-MM）`。
-- 归档规范与清单详见 [`docs/reviews/README.md`](docs/reviews/README.md)。
+- 任何评审（PR 评审、代码审计、生产就绪度、安全评审等）**必须落到 `docs/reviews/`**，
+  严禁散落在项目根目录或其他目录。
+- 命名与标题格式见 [docs/reviews/README.md](docs/reviews/README.md)：
+  `YYYY-MM-DD-<类型>-<主题>.md`，首行 `# 评审报告｜<评审类型>：<评审主题>（YYYY-MM）`。
 
 ## 十、延伸阅读（局部知识的权威出处）
 
