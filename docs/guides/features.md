@@ -65,7 +65,7 @@ ChatBI 问数引擎阶段打下的地基，以下能力贯穿至今。
 
 ## Gmall 数仓与语义单一事实源（二十期）
 
-- **Gmall 电商数仓迁移**：反向解析数据生成器（种子表提取 / 会话行为链模拟 / 埋点 JSON 日志 / 解析入仓 4 张行为事实表）；交易域锚点切 `order_detail` 明细宽表 + 流量域 `QUERY_DOMAINS` 域锚点解析，跨域查询 CompileError
+- **Gmall 电商数仓迁移**：反向解析数据生成器（种子表提取 / 会话行为链模拟 / 埋点 JSON 日志 / 解析入仓 4 张行为事实表）；交易域锚点切 `order_detail` 明细宽表（冗余品牌 / 类目链 / 用户 / 省份 / 订单状态，故订单数口径必须是 `count_distinct(order_id)`，`count(*)` 会重复计数）+ 流量域 `QUERY_DOMAINS` 域锚点解析，跨域查询 CompileError
 - **语义单一事实源**：`config/semantic.json` 是唯一静态业务事实源——字段 / 标签 / 别名 / 连接规则 / 指标口径 / 支付口径 / 缺省窗口 / 反思概念 / 枚举值标签 / 大区映射 / 维度成员种子一律登记 json，`semantic/catalog.py` import 时 json 直读，严禁在手写代码里新增业务映射
 - **枚举预路由确定性渲染**：ENUMERATION 意图在编排入口即预路由为确定性渲染路径——全量行清单直答（超过阈值时截断分流），完全绕过 LLM 调用链路，零幻觉零延迟；降级水印区分"枚举预路由直答"与"LLM 故障降级"
 - **审计与日志扩展**：编排审计快照增加 `answered_by` / `planner_llm_error` 字段；结构化日志可选 `RotatingFileHandler` 落盘（`AUDIT_LOG_FILE`）
