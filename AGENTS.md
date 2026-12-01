@@ -63,31 +63,24 @@
 - 一个分支只承载一个功能 / 修复，改完即 push 并开 PR。
 - 例外：只读操作（读代码、跑测试、查日志与 CI）与 `.workbuddy/` 下 gitignore 的本地记忆文件。
 
-### 3.3 交付分级（按风险，不按改动行数）
+### 3.3 合入方式（必须经 PR）
 
-判据只有两条——**可逆性**与**影响面**。改 300 行文档风险趋零；改 1 行熔断阈值可能是事故。
+本仓库没有直推通道。master 由 ruleset `protect-master` 强制——禁删分支、禁 force push、
+必须经 PR 合并，且 `bypass_actors` 为空（admin 亦无法直推）；
+`required_approving_review_count = 0`、无 required status checks，故
+`gh pr merge --squash --delete-branch` 即可即时自合；`allow_auto_merge = false`，
+`--auto` 不可用。
 
-编号统一用 `T`，**禁用 `L0/L1/L2` 表述**：`L1-L4` 已被 `core/orchestrator/autonomy.py` 的
-自主性分级占用，`L1/L2/L3` 又被三层同心圆取数架构占用，再借 `L` 作交付等级会一词三义。
-
-| 级别 | 触发条件 | 验证强度 |
-|------|---------|---------|
-| **T0 轻交付** | 仅 `docs/`、`*.md`、注释、示例文本、`.gitignore`；不碰 `semantic/ compiler/ exec/ security/ auth/ core/ agent/ web/`；不改依赖版本 | 本地 `black --check . && ruff check . && python scripts/check_docs_links.py` |
-| **T1 自合** | 局部代码：单模块内改动、补测试、行为等价的纯重构 | 受影响的 pytest 子集 + `black --check .` + `ruff check .` |
-| **T2 评审** | `semantic/catalog.py` 与 DSL 契约、`exec/` 护栏（限流 / 熔断 / LIMIT / 超时）、`security/`（RLS / 禁列 / 视图）、`auth/`、`.github/workflows/`、`requirements*.txt`、`mock/` DDL 与种子 | 全量 `pytest` + 受影响后端 `*-parity` + 评审落 `docs/reviews/` |
-
-- **三级都必须经 PR**：本仓库没有直推通道。master 由 ruleset `protect-master` 强制——
-  禁删分支、禁 force push、必须经 PR 合并，且 `bypass_actors` 为空（admin 亦无法直推）；
-  `required_approving_review_count = 0`、无 required status checks，故
-  `gh pr merge --squash --delete-branch` 即可即时自合；`allow_auto_merge = false`，
-  `--auto` 不可用。**分级描述的是验证强度，不是「要不要开 PR」。**
-- **判定存疑一律就高**：拿不准 T1 还是 T2，按 T2 走。
-
-### 3.4 原子提交
+### 3.4 原子提交与提交前验证
 
 - 一次 commit 只承载一个功能 / 修复，禁止半成品，禁止跨功能混杂。
 - 改动会影响其他功能时（含某个依赖包的升级），先逐一检查并测试**所有受影响的模块**，
   确认无误再提交。
+- 提交前本机跑 `black --check .`、`ruff check .` 与相关 `pytest`；仅文档改动时额外跑
+  `python scripts/check_docs_links.py`。
+- 涉及 `semantic/catalog.py` 与 DSL 契约、`exec/` 护栏、`security/`（RLS / 禁列 / 视图）、
+  `auth/`、`.github/workflows/`、`requirements*.txt`、`mock/` DDL 与种子的改动，必须跑全量
+  `pytest` + 受影响后端的 `*-parity` 回归。
 - 提交前自查 `git diff --stat` 只覆盖本功能；受影响的调用方与测试已同步更新。
 
 ## 四、项目定位与架构约束
@@ -139,7 +132,7 @@ pip install -r requirements-dev.txt
 ## 六、常用命令
 
 ```bash
-# 质量门禁（提交前按 3.3 的级别跑）
+# 质量门禁（提交前必跑，见 3.4）
 python -m pytest -q                 # 全量测试
 black --check .                     # 格式检查（black . 自动修复）
 ruff check .                        # Lint（ruff check --fix . 自动修复）
