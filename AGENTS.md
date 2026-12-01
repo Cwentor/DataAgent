@@ -1,226 +1,124 @@
 # AGENTS.md
 
-本文件面向 AI 编码代理（Cursor、Windsurf、Trae、Claude Code 等）与协作者，只收录
-**对全项目生效的约束**：不可违反的红线、必须走的流程、唯一的权威入口。
-
-单个后端、单个模块的踩坑与实现取舍**不进本文件**，见文末「延伸阅读」的对应设计文档。
+本文件面向 AI 编码代理与协作者，**只放每次开工都要生效的约束**：必做流程、不可违反的
+禁令、拿不准时的判断准则。机制说明与操作手册不在此处——见第八节「去哪查」。
 
 ---
 
-## 一、交互与沟通
+## 一、开工前（必做四步）
 
-- **语言**：除代码、变量名、SQL 关键字、终端命令、commit 类型词与原始错误堆栈外，所有
-  思考过程、方案说明、终端反馈、代码审阅**一律使用简体中文**。即使提问或粘贴的报错全为
-  英文，分析与回复仍用中文；禁止 "Now let me…" 这类英文过渡句。
-- **术语**：核心概念首提双语（如「行级安全控制 (Row-Level Security, RLS)」）；代码实体
-  不得拼音化或意译（`moving_avg`、`catalog`、`fill_gaps` 保持原样）。
-- **注释**：新增或修改的 Python docstring 与行内注释用简体中文，专有名词保留英文。
-- **提交信息**：`feat / fix / docs` 等类型词保留英文，其余描述用简体中文。
+1. **同步远端**：`git fetch --all --prune`，用 `git status -sb` 与
+   `git rev-list --left-right --count origin/<branch>...<branch>` 核对。落后
+   （`behind > 0`）必须先 `git pull --rebase origin <branch>`，工作区干净再动手。
+   **禁止**依据未 fetch 的陈旧引用判断「是否已合并 / 是否最新」（曾因此把已合并的 #35、
+   #36 共 3772 行误判为未合并）。判断分支是否真合并以 `git diff --stat master <branch>`
+   为空为准，不以 PR 的 merged 标记或 `git branch --merged` 为唯一依据（squash merge 后
+   SHA 不同，`--merged` 判不出来）。
+2. **开分支**：`git switch -c <type>/<topic>`，`type` 取 `feat | fix | docs | refactor |
+   chore`。**禁止**「先在 master 上改或提交、事后再补分支」——该顺序需额外
+   `git branch -f master origin/master` 归位，误用 `git reset --hard` 会丢未提交改动。
+   一个分支只承载一个功能 / 修复。只读操作与 `.workbuddy/` 下 gitignore 的记忆文件除外。
+3. **改**。
+4. **提交前跑门禁**：`black --check .`、`ruff check .`、相关 `pytest`（仅文档改动跑
+   `python scripts/check_docs_links.py`）。涉及 `semantic/catalog.py` 与 DSL 契约、
+   `exec/` 护栏、`security/`、`auth/`、`.github/workflows/`、`requirements*.txt`、
+   `mock/` DDL 与种子时，跑全量 `pytest` + 受影响后端 `*-parity`。
 
-## 二、红线（任何情况不得违反）
+一次 commit 只承载一个功能 / 修复，禁止半成品与跨功能混杂。改动会影响其他模块时，先逐一
+检查并测试**所有受影响的模块**再提交；提交前自查 `git diff --stat` 只覆盖本功能。
 
-1. **LLM 产出的 SQL 永不直接执行**：必须经提升闸门（`core/retrieval/sql_lift.py`）转译为
-   DSL 契约、由确定性编译器重新生成；或经探索层审批门（第四类 interrupt）后在按 principal
-   生成的安全视图上受治理执行（`core/retrieval/exploration.py`——表名重写 + 三护栏 +
-   PII 脱敏）。一切执行只发生在治理管道内。
-2. **未登记字段不得引入**：新增逻辑字段必须登记 `semantic/catalog.py` 的 `COLUMNS`
-   白名单，否则编译器拒绝；DSL 模型一律 `extra="forbid"`，Agent 只能产出契约内字段。
-3. **业务事实单一来源**：`config/semantic.json` 是唯一静态业务事实源（字段 / 别名 / 指标
-   口径 / 连接规则 / 支付口径 / 枚举标签 / 大区映射等），`semantic/catalog.py` 为 import 时
-   直读，缺必要节快速失败。**严禁**在 heuristic / nodes / glossary / prompts / labels 里新增
-   业务映射；问法层触发词统一放 `agent/lexicon.py`。改 json 后跑
-   `python -m semantic.catalog_loader` 校验。
-4. **后端差异不得上浮到语义层**：`semantic/catalog_loader` 禁止出现 `if backend == ...`；
-   物理列一律经 `EngineAdapter.physical_columns()` 读取，物理类型归一统一走
-   `exec/engine/type_map.map_dtype`——**未知类型 fail-closed 抛错，严禁静默降级为 `str`**
-   （降级会让字面量转义走错分支）。库名 / schema 名一律由各 adapter 以驱动原生参数绑定注入，
-   **禁止字符串拼接**。新增后端只登记 adapter 与类型清单；非 duckdb 后端读不到物理元数据
-   必须报错，不得回退内置默认目录（duckdb 保留离线回退）。
-5. **沙箱封死取数通道**：`connect / database` 调用永久封死，取数权只在执行层。
-6. **依赖方向**：orchestrator → retrieval / sandbox / skills / agent；
-   retrieval 不依赖 orchestrator；sandbox 不感知业务语义；
-   skills 只依赖 numpy / pandas + 标准库。
+## 二、改代码的禁令
 
-## 三、开工流程（强制）
+1. **不得绕过既有闸门**：LLM 仅产出契约内 DSL(JSON)，**严禁直接生成裸 SQL**；SQL 生成与
+   取数只走既有管道（编译器 / `core/retrieval/sql_lift.py` 提升闸门 / `exploration.py`
+   探索审批门）。产出的 SQL 永不直接执行；沙箱 `connect / database` 永久封死，取数权只在
+   执行层。
+2. **不得引入未登记字段**：逻辑字段必须登记 `semantic/catalog.py` 的 `COLUMNS` 白名单，
+   否则编译器拒绝；DSL 模型一律 `extra="forbid"`，Agent 只能产出契约内字段。
+3. **不得把业务事实写进代码**：一律登记 `config/semantic.json`（唯一静态业务事实源），
+   `semantic/catalog.py` import 时直读，缺必要节快速失败。严禁在 heuristic / nodes /
+   glossary / prompts / labels 里新增业务映射；问法层触发词只放 `agent/lexicon.py`。
+   意图词表以 `FieldMeta.aliases` 为单一事实源，**严禁在 `intent.py` 维护字面词表**；
+   指标词表的新增或修改必须同步登记 `semantic.json` 或内置 `COLUMNS` 并补意图评测用例。
+   改 json 后跑 `python -m semantic.catalog_loader` 校验。
+4. **不得让后端差异上浮到语义层**：`semantic/catalog_loader` 禁出现 `if backend == ...`；
+   物理列一律经 `EngineAdapter.physical_columns()` 读取，库名 / schema 由驱动原生参数绑定
+   注入（**禁字符串拼接**）；类型归一走 `exec/engine/type_map.map_dtype`，**未知类型
+   fail-closed 抛错，严禁静默降级为 `str`**（降级会让字面量转义走错分支）。新增后端只登记
+   adapter 与类型清单；非 duckdb 后端读不到物理元数据必须报错，不得回退内置默认目录
+   （duckdb 保留离线回退）。
+5. **不得违反依赖方向**：orchestrator → retrieval / sandbox / skills / agent；retrieval
+   不依赖 orchestrator；sandbox 不感知业务语义；skills 只依赖 numpy / pandas + 标准库。
+6. **不得吞错或盲重试**：执行层报错与编译精确异常允许反哺 LLM 重写 DSL 自愈
+   （`SQL_SELF_HEAL_MAX_RETRIES` 至少 1 次）；确定性兜底模式必须透传原始报错，严禁隐式
+   吞错。编排失败回 plan 时必须注入 `error_context`（最近失败摘要），严禁让 LLM 盲重试。
 
-### 3.1 先同步远端快照
+## 三、拿不准时的判断准则
 
-- 开始任务前（尤其读代码、判断是否已合并、动手修改之前）先 `git fetch --all --prune`，
-  再用 `git status -sb` 与 `git rev-list --left-right --count origin/<branch>...<branch>` 核对。
-- 落后（`behind > 0`）必须先 `git pull --rebase origin <branch>`，工作区干净后再动手。
-- **禁止依据未 fetch 的陈旧引用判断「是否已合并 / 是否最新」**：曾因此把已合并进 master 的
-  #35、#36（3772 行）误判为未合并。
-- 判断分支是否真合并，以 `git diff --stat master <branch>` 为空为准，**不以** PR 的 merged
-  标记或 `git branch --merged` 为唯一依据（squash merge 后 SHA 不同，`--merged` 判不出来）。
+工具与测试都拦不住这些，只能靠判断：
 
-### 3.2 先开分支
+1. **无界输出只 WARNING，勿升 REJECTED**——真实边界由返回行数硬上限承担；笛卡尔积与只读
+   结构违规才 REJECTED（拒绝原因进入自愈上下文）。
+2. **结果断言发现不否决执行**：空结果可能是合法答案，处置权在 critic 与报告层（不误杀、
+   不吞错）；ratio / window 派生指标不做负值断言。
+3. **拒升 ≠ 拒答**：提升闸门拒绝转译时，把精确清单喂回自愈（≤2 次），不是拒绝用户。
+4. **不信任 LLM 回传的意图**：意图-DSL 错位守卫依据确定性硬匹配；CARDINALITY 守卫只限制
+   聚合与投影目标，不限制过滤条件。Grounding 数值溯源重试上限 1 次，仍超阈值必须降级
+   确定性渲染。
+5. **二轮歧义转「带假设作答」**：假设经 `assumptions` 契约字段随报告头部呈现；拒答是最后
+   手段，严禁静默猜口径。
 
-- 任何会改变受版本管理文件的操作（代码、文档、配置、脚本、CI 定义），**动手编辑之前**必须
-  先 `git switch -c <type>/<topic>`，`type` 取 `feat | fix | docs | refactor | chore`。
-- **禁止「先在 master 上改或提交、事后再补分支」**：该顺序需额外
-  `git branch -f master origin/master` 归位，误用 `git reset --hard` 会丢未提交改动；且
-  master 受 ruleset 强制，落在 master 上的提交无法交付。
-- 一个分支只承载一个功能 / 修复，改完即 push 并开 PR。
-- 例外：只读操作（读代码、跑测试、查日志与 CI）与 `.workbuddy/` 下 gitignore 的本地记忆文件。
-
-### 3.3 合入方式（必须经 PR）
-
-本仓库没有直推通道。master 由 ruleset `protect-master` 强制——禁删分支、禁 force push、
-必须经 PR 合并，且 `bypass_actors` 为空（admin 亦无法直推）；
-`required_approving_review_count = 0`、无 required status checks，故
-`gh pr merge --squash --delete-branch` 即可即时自合；`allow_auto_merge = false`，
-`--auto` 不可用。
-
-### 3.4 原子提交与提交前验证
-
-- 一次 commit 只承载一个功能 / 修复，禁止半成品，禁止跨功能混杂。
-- 改动会影响其他功能时（含某个依赖包的升级），先逐一检查并测试**所有受影响的模块**，
-  确认无误再提交。
-- 提交前本机跑 `black --check .`、`ruff check .` 与相关 `pytest`；仅文档改动时额外跑
-  `python scripts/check_docs_links.py`。
-- 涉及 `semantic/catalog.py` 与 DSL 契约、`exec/` 护栏、`security/`（RLS / 禁列 / 视图）、
-  `auth/`、`.github/workflows/`、`requirements*.txt`、`mock/` DDL 与种子的改动，必须跑全量
-  `pytest` + 受影响后端的 `*-parity` 回归。
-- 提交前自查 `git diff --stat` 只覆盖本功能；受影响的调用方与测试已同步更新。
-
-## 四、架构约束
-
-DataAgent 是规格驱动（Spec-Driven）的数据 Agent：自然语言 → DSL → 确定性 SQL → 执行引擎。
-产品特性、架构图与使用方式见 [README.md](README.md) 与
-[guides/architecture.md](docs/guides/architecture.md)。
-
-- **架构铁律**：LLM 仅产出强契约受控 JSON（DSL），严禁直接生成裸 SQL——从根源杜绝幻觉、
-  越权与 SQL 注入。
-- **自愈闭环**：执行层报错与编译精确异常可反哺 LLM 重写 DSL（受控重试，
-  `SQL_SELF_HEAL_MAX_RETRIES` 至少 1 次）；确定性兜底模式透传原始报错，**严禁隐式吞错**。
-- **重规划**：编排失败回 plan 时必须注入 `error_context`（最近失败摘要），严禁让 LLM 盲重试。
-- **能力边界** = 治理管道边界（只读 + RLS + 敏感数据保护 + 资源上限），不是 DSL 表达力。
-- **诚实原则**：不虚构、假设透明（`assumptions` 契约字段随报告头部呈现）；二轮歧义转
-  「带假设作答」，拒答是最后手段，严禁静默猜口径。
-
-架构总览、三层同心圆、编排状态机、受控查询防御管线见
-[guides/architecture.md](docs/guides/architecture.md)。
-
-### 4.1 契约要点
-
-- DSL 进阶语义：`WindowMetric`（cumsum / moving_avg，需时间维度）、`fill_gaps`（需时间维度
-  + 明确窗口，支持 day/week/month/quarter）、分组 `TopN`（ROW_NUMBER 分区过滤）；
-  `comparison / top_n / fill_gaps / window` 的互斥组合由编译器显式抛 `CompileError`。
-- 执行层护栏（`exec/`）：超时用线程看门狗 + `conn.interrupt()`；扫描行数用
-  `EXPLAIN ANALYZE` 预检熔断；LIMIT 对返回行数防御性熔断；执行前审计门（`exec/audit.py`）
-  对笛卡尔积 / 只读结构违规 REJECTED（原因可自愈），无界输出仅 WARNING——**勿升级为
-  REJECTED**，真实边界由返回行数上限承担。
-- 结果断言（`core/retrieval/quality.py`）：执行后、导出前做四类确定性质检（空结果 / NULL 率 /
-  非负指标负值 / 聚合维度组合唯一性），随 `ParquetRef.audit` 全链路可见，**不自动否决执行**；
-  ratio / window 派生指标不做负值断言。
-- 意图路由：兜底准入制——仅诊断 / 基数 / 硬锚定指标三类意图可确定性直答，其余置
-  `blocked_reason` 诚实拒答（零 LLM 调用）。L3 意图-DSL 错位守卫依据确定性硬匹配，**不信任
-  LLM 回传的意图**；CARDINALITY 守卫只限制聚合与投影目标，不限制过滤条件。Grounding 数值
-  溯源重试上限 1 次，仍超阈值必须降级确定性渲染。意图词表以 `FieldMeta.aliases` 为单一事实
-  源，**严禁在 `intent.py` 维护字面词表**；指标词表的新增或修改必须同步登记 `semantic.json`
-  或内置 `COLUMNS` 并补意图评测用例；新增枚举 / 基数触发词须同步 `intent_golden.json` 锚点。
-
-## 五、运行环境
-
-开发环境为 conda `dataagent`（Python `3.12.x`，`requires-python >= 3.11`）：conda 管运行时、
-pip 装 `requirements-dev.txt`。**执行任何命令前先激活该环境。**
-
-克隆、建环境、装依赖、初始化数仓的完整步骤见 [README.md](README.md) 的「部署与使用指南」。
-
-## 六、常用命令
-
-```bash
-# 质量门禁（提交前必跑，见 3.4）
-python -m pytest -q                 # 全量测试
-black --check .                     # 格式检查（black . 自动修复）
-ruff check .                        # Lint（ruff check --fix . 自动修复）
-python scripts/check_docs_links.py  # 文档相对链接完整性（目录迁移/改名后必跑）
-
-# 数仓重建（幂等；非默认后端需 .env 配置且库已存在，见 README）
-python -m mock.init_duckdb
-python -m mock.init_mysql
-python -m mock.init_postgres
-python -m mock.init_clickhouse
-python -m mock.gmall.seed_extract   # 埋点种子重生成（仅种子变更时）
-
-# 评测（oracle / agent 双模式）
-python -m eval.eval_runner
-python -m eval.eval_runner --pipeline agent
-
-# 后端一致性回归（未配置对应 *_TEST_* 时自动跳过）
-python -m pytest tests/test_dual_backend_parity.py -q        # MySQL
-python -m pytest tests/test_pg_backend_parity.py -q          # PostgreSQL
-python -m pytest tests/test_clickhouse_backend_parity.py -q  # ClickHouse
-
-# 五后端本地矩阵（Docker 起四容器，端口 3307 / 5433 / 8124 / 10001）
-docker compose -f docker/docker-compose.backends.yml up -d
-python scripts/backend_matrix.py
-
-# 服务与巡检
-python -m web.server 8000           # Web UI
-python -m risk --date 2025-12-31    # 风险巡检（退出码 0 无红项 / 1 有红项 / 2 失败）
-```
-
-## 七、目录结构
-
-```
-semantic/     语义目录 + DSL 契约（Single Source of Truth）
-compiler/     DSL → SQL 确定性编译器（含 dialect/ 方言渲染层）
-agent/        NL → DSL Agent（LLM + 启发式兜底 + 意图路由 + 多轮记忆）
-exec/         SQL 执行与资源治理（审计门 / 超时 / 熔断 / LIMIT / 连接池 / 缓存）
-              + engine/ 多引擎适配层
-core/
-  retrieval/       检索门面：typed Tool、PII 脱敏、裸 SQL 守卫、结果断言
-  orchestrator/    图式编排（LangGraph）：六节点 + 审批门 + 自主性分级 + Subagent
-  sandbox/         沙箱代码解释器（AST 守卫 + 限权 runner + 可插拔后端）
-  skills/          归因技能包（下钻 / 分解树 / DTW / Holt-Winters / Shapley）
-eval/         Golden 评测（oracle / agent 双模式）+ 意图路由评测
-mock/         确定性 Gmall mock 数仓（生成器 + 埋点解析入仓）
-present/      展示层（解释 + 可视化推荐）
-risk/         风险巡检与报表（确定性零 LLM，CLI：python -m risk）
-security/     权限控制（表 / 列 / 行级 RLS + 会话级安全视图）
-auth/         统一身份认证（JWT + Session + 限流）
-audit/        审计快照 + 结构化日志 + 可观测指标
-persistence/  可选 SQLite KV 状态外置（Session / 澄清槽位 / 限流共享）
-providers/    多模型供应商网关（四协议适配 + Key 加密存储）
-config/       全局配置（settings / semantic.json / policies / providers）
-tests/        测试（子目录与源码包一一对应；跨层用例与共享 fixture 留在根）
-tools/        工具注册中心与内置工具
-web/          Web 服务与工作台（FastAPI + service 编排 + static 前端）
-scripts/      一次性验证入口 + 常驻工具（check_docs_links / backend_matrix）
-docs/         项目文档（分类与索引见 docs/README.md；logs/ 为运行期产物）
-```
-
-## 八、确定性约束
+## 四、确定性底线
 
 - 评测锚点 `AS_OF_DATE = 2025-12-31`（数据域 2021-01-01 ~ 2025-12-31）、随机种子 42
   **不得改动**——改了 golden 全部失效。
 - mock 数仓三原则：种子 42、锚点固定、单 rng 顺序消费。改生成器逻辑须先跑行数 / 指纹
   对照，再重固化 golden（`eval/rebuild_golden.py`）。
 - **golden 评测一律锚定 DuckDB 方言**，不随后端切换。
-- 业务域锚点（交易域 `order_detail`）、订单数口径、流量域切分与跨域限制见
+- 业务域锚点、订单数口径、流量域切分见
   [guides/features.md](docs/guides/features.md)。
 
-## 九、评审落盘
+## 五、代码地图（只记不可从目录名推导的职责）
 
-- 任何评审（PR 评审、代码审计、生产就绪度、安全评审等）**必须落到 `docs/reviews/`**，
-  严禁散落在项目根目录或其他目录。
-- 命名与标题格式见 [docs/reviews/README.md](docs/reviews/README.md)：
-  `YYYY-MM-DD-<类型>-<主题>.md`，首行 `# 评审报告｜<评审类型>：<评审主题>（YYYY-MM）`。
+```
+semantic/    语义目录 + DSL 契约（Single Source of Truth）
+compiler/    DSL → SQL 确定性编译器（dialect/ 为方言渲染层）
+agent/       NL → DSL Agent（问法层词表在 lexicon.py，业务映射不在此处）
+exec/        SQL 执行与资源治理 + engine/ 多引擎适配层
+core/        retrieval（检索门面）/ orchestrator（图式编排）/ sandbox / skills（归因）
+security/    表 / 列 / 行级 RLS + 会话级安全视图（禁列物理投影）
+risk/        风险巡检与报表（确定性零 LLM，不进编排）
+mock/        确定性 Gmall 数仓生成器（golden 的输入源）
+tests/       子目录与源码包一一对应；跨层用例与共享 fixture 留在根
+```
 
-## 十、延伸阅读（局部知识的权威出处）
+## 六、沟通与提交约定
 
-| 主题 | 文档 |
-|------|------|
-| 架构总览 / 三层同心圆 / 防御管线 | [guides/architecture.md](docs/guides/architecture.md) |
-| MySQL 执行后端 | [designs/2026-10-25-mysql-support-design.md](docs/designs/2026-10-25-mysql-support-design.md) |
-| PostgreSQL 执行后端 | [designs/2026-10-26-postgres-backend-design.md](docs/designs/2026-10-26-postgres-backend-design.md) |
-| ClickHouse 执行后端 | [designs/2026-10-26-clickhouse-backend-design.md](docs/designs/2026-10-26-clickhouse-backend-design.md) |
-| Hive 执行后端 | [designs/2026-10-27-hive-backend-design.md](docs/designs/2026-10-27-hive-backend-design.md) |
-| Gmall mock 数仓 | [designs/2026-10-06-gmall-mock-reverse-design.md](docs/designs/2026-10-06-gmall-mock-reverse-design.md) |
-| 语义去耦（semantic.json 单一事实源） | [designs/2026-10-07-semantic-decoupling-design.md](docs/designs/2026-10-07-semantic-decoupling-design.md) |
-| 能力边界（三层同心圆） | [designs/2026-10-02-capability-boundary-expansion-design.md](docs/designs/2026-10-02-capability-boundary-expansion-design.md) |
-| 意图路由与诚实兜底 | [designs/2026-09-27-intent-routing-honest-fallback-design.md](docs/designs/2026-09-27-intent-routing-honest-fallback-design.md) |
-| 安全模型 | [guides/security.md](docs/guides/security.md) |
-| 质量保障 | [guides/quality.md](docs/guides/quality.md) |
-| 五后端矩阵实测 | [reviews/2026-10-27-audit-five-backend-docker-matrix.md](docs/reviews/2026-10-27-audit-five-backend-docker-matrix.md) |
+- **语言**：除代码、变量名、SQL 关键字、终端命令、commit 类型词与原始错误堆栈外，所有
+  思考过程、方案说明、终端反馈、代码审阅**一律简体中文**；即使输入全英文也不切换；
+  禁止 "Now let me…" 这类英文过渡句。
+- **术语**：核心概念首提双语（如「行级安全控制 (RLS)」）；代码实体不得拼音化或意译
+  （`moving_avg`、`catalog` 保持原样）。
+- **注释**：新增或修改的 Python docstring 与行内注释用简体中文，专有名词保留英文。
+- **提交信息**：`feat / fix / docs` 等类型词保留英文，其余描述用简体中文。
+
+## 七、交付与评审
+
+- **合入必须经 PR**：本仓库无直推通道（ruleset `protect-master`，`bypass_actors` 为空）。
+  批准数 0、无必需 status checks，故 `gh pr merge --squash --delete-branch` 可即时自合。
+- **评审落 `docs/reviews/`**：任何评审（PR 评审、代码审计、生产就绪度、安全评审）的落盘
+  文件必须放此目录，严禁散落。命名与标题格式见
+  [docs/reviews/README.md](docs/reviews/README.md)。
+
+## 八、去哪查
+
+| 需要什么 | 去哪 |
+|---|---|
+| 环境搭建、测试 / 评测命令、多后端验证 | [guides/development.md](docs/guides/development.md) |
+| 架构机制、核心原则、防御管线、三层同心圆 | [guides/architecture.md](docs/guides/architecture.md) |
+| MySQL / PostgreSQL / ClickHouse / Hive 后端差异 | `docs/designs/2026-10-2{5,6,7}-*-backend*.md` |
+| 语义去耦、能力边界、意图路由的设计取舍 | `docs/designs/2026-10-0{2,7}-*.md`、`2026-09-27-*.md` |
+| 安全模型 / 质量保障 | [guides/security.md](docs/guides/security.md)、[guides/quality.md](docs/guides/quality.md) |
+| 全部文档分类与索引 | [docs/README.md](docs/README.md) |
+
+改代码前若涉及上表任一项，**先读对应文档再动手**，不要凭本文件的一句摘要推断机制。

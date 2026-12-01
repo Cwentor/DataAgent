@@ -178,6 +178,12 @@ flowchart LR
 - **确定性编译**：SQL 只由 `compiler/sql_compiler.py` 生成，不接受模型直接提交裸 SQL。
 - **裸 SQL 三重防线**：字符串载荷 / SQL 键 / 自由文本 SQL 形态在网关层直接拒绝（`GuardrailViolation`），"LLM 永不产出裸 SQL"贯穿主链路与编排层。
 - **语义白名单**：逻辑字段必须登记在 `semantic/catalog.py`，Join 由目录规则控制。
+- **后端差异不上浮**：`semantic/catalog_loader` 不出现 `if backend == ...`；物理列一律经
+  `EngineAdapter.physical_columns()` 读取，库名 / schema 由驱动原生参数绑定注入（禁字符串拼接）；
+  类型归一走 `exec/engine/type_map.map_dtype`，未知类型 fail-closed 抛错（不静默降级为 `str`，
+  降级会让字面量转义走错分支）。非 duckdb 后端读不到物理元数据必须报错，不回退内置默认目录。
+- **依赖方向**：orchestrator → retrieval / sandbox / skills / agent；retrieval 不依赖
+  orchestrator；sandbox 不感知业务语义；skills 只依赖 numpy / pandas + 标准库。
 - **纵深防御**：生成前注入主体可见字段，生成后再经过表级、列级与行级策略校验。
 - **执行前审计门**：编译产物 SQL 在执行前经静态审计（笛卡尔积 / 只读结构 REJECTED 熔断、无界输出 WARNING 轨迹）——审计作为编译器不变式防御，REJECTED 原因进入自愈上下文。
 - **结果断言层**：执行后、展示前对原始结果做四类确定性质检，发现随 ParquetRef 审计面全链路可见（事件 / critic / 报告 / 日志），不自动改写路由。
