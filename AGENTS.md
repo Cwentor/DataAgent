@@ -18,6 +18,50 @@
     治理执行（`core/retrieval/exploration.py`——表名重写 + 三护栏 + PII 脱敏）；
     一切执行只发生在治理管道内。
   - 严禁在未更新 `semantic/catalog.py` 的前提下引入未声明字段。
+- **开工前置：先同步远端快照（强制）**：
+  - 每次开始任务前——尤其是读代码、判断分支是否合并、动手修改之前——必须先执行
+    `git fetch --all --prune`，再用 `git status -sb` 与 `git log --oneline -1` 核对
+    本地分支相对 `origin/<branch>` 的领先 / 落后状态；
+  - 本地分支落后（`behind > 0`）时必须先 `git pull --rebase origin <branch>`，
+    确认工作区干净后再动手；
+  - **严禁依据未 fetch 的陈旧远端引用判断"是否已合并 / 是否最新"**：本地快照落后
+    曾导致已合并进 master 的功能（#35、#36 共 3772 行）被误判为"未合并"，据此得出
+    的任何结论都不可信；
+  - 判断分支是否真正合并，以 `git diff --stat master <branch>` 是否为空为准，
+    不以 GitHub PR 的 merged 标记或 `git branch --merged` 单独作为依据（squash merge
+    会让 SHA 不同，`--merged` 判不出来）。
+- **交付分级：按风险分流，而非按改动行数（强制）**：
+  - 判据只有两条——**可逆性**与**影响面**。改动行数不是判据：改 300 行文档风险趋近于
+    零，改 1 行扫描行数熔断阈值是可逆性极差的事故。
+  - 编号统一用 `T`（Tier），**禁用 `L0/L1/L2` 表述**：`L1-L4` 已被
+    `core/orchestrator/autonomy.py` 的自主性分级占用，`L1/L2/L3` 又被三层同心圆取数
+    架构（`core/retrieval/`）占用，再用 `L` 作交付等级会导致一词三义。
+  - **T0 轻交付**（分支 + PR，零审批自合）：必须**同时**满足 ① 仅改 `docs/`、`*.md`、
+    注释、示例文本、`.gitignore` 等不参与运行的内容；② 不触碰 `semantic/`、
+    `compiler/`、`exec/`、`security/`、`auth/`、`core/`、`agent/`、`web/` 任何一行；
+    ③ 不改依赖版本。提交前本机跑 `black --check . && ruff check . &&
+    python scripts/check_docs_links.py`。
+  - **T1 自合**（分支 + PR + 自审自合）：触及代码但影响面局部——单模块内改动、补测试、
+    行为等价的纯重构。提交前跑**受影响的** pytest 子集，PR 用
+    `gh pr merge --squash --delete-branch` 即时合并，不在本地等 CI。
+  - **仓库保护现状（2026-12-02 实测；改动前先复核）**：master 由 ruleset
+    `protect-master`（id 22439908）强制——禁止删除分支、禁止 force push、
+    **必须经 PR 合并，且 `bypass_actors` 为空（admin 亦无法直推）**；
+    `required_approving_review_count = 0`（自审自合，无需他人批准）、
+    未配置 required status checks；`allow_auto_merge = false`。
+    因此「直推 master」在本仓库物理上不可行，`--auto` 参数亦不可用；
+    **分级描述的是「验证强度」，不是「要不要开 PR」**——三级都必须经 PR。
+  - **T2 评审**（分支 + PR + 全量验证 + 评审落盘）：触碰 `semantic/catalog.py` 与 DSL
+    契约、`exec/` 护栏（限流 / 熔断 / LIMIT / 超时）、`security/`（RLS / 禁列 / 视图）、
+    `auth/`、`.github/workflows/`、`requirements*.txt`、`mock/` DDL 与种子。必须全量
+    `pytest` + 受影响后端的 `*-parity` 回归，评审结论按本文「评审落盘规范」写入
+    `docs/reviews/`。
+  - **判定存疑一律就高**：拿不准是 T1 还是 T2，按 T2 走。
+- **提交纪律：完整、功能相关的原子提交（强制）**：
+  - 一次 commit 只承载一个功能 / 修复，禁止半成品提交，禁止跨功能混杂；
+  - 若某段代码或某个依赖包的改动会影响其他功能，必须先逐一检查并测试**所有受影响的
+    模块**（至少相关 pytest 子集 + `black --check .` + `ruff check .`），确认无误再提交；
+  - 提交前自查 `git diff --stat` 是否只覆盖本功能，受影响的调用方与测试是否已同步更新。
 
 ---
 
