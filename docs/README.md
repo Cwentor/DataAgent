@@ -8,7 +8,7 @@
 
 | 目录 | 类别 | 内容 | 命名 |
 |------|------|------|------|
-| guides/ | 稳定指南 | 面向使用者的长期文档（架构/快速开始/配置/API/安全/质量/路线图） | 稳定名，无日期 |
+| guides/ | 稳定指南 | 长期文档（架构 / 快速开始 / 开发 / 配置 / API / 安全 / 质量 / 路线图） | 稳定名，无日期 |
 | designs/ | 设计方案 | 每期设计方案（Spec）与设计分析文档 | `YYYY-MM-DD-<topic>-design.md` / `-analysis.md` |
 | plans/ | 实施计划 | 每期实施计划（步骤级勾选跟踪） | `YYYY-MM-DD-<topic>-plan.md` |
 | tasks/ | 任务记录 | 每期任务级状态跟踪与执行日志 | `YYYY-MM-DD-<topic>-tasks.md` |
@@ -32,9 +32,9 @@
 
 [快速开始](guides/quickstart.md) · [架构与设计](guides/architecture.md) ·
 [特性总览](guides/features.md)（[EN](guides/features.en.md)） ·
-[环境配置](guides/configuration.md) · [Web UI 与 API](guides/api.md) ·
-[安全模型](guides/security.md) · [质量保障](guides/quality.md) ·
-[演进里程碑](guides/roadmap.md)
+[开发手册](guides/development.md) · [环境配置](guides/configuration.md) ·
+[Web UI 与 API](guides/api.md) · [安全模型](guides/security.md) ·
+[质量保障](guides/quality.md) · [演进里程碑](guides/roadmap.md)
 
 ## 四、期次总索引
 
