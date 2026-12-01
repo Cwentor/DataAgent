@@ -30,6 +30,18 @@
   - 判断分支是否真正合并，以 `git diff --stat master <branch>` 是否为空为准，
     不以 GitHub PR 的 merged 标记或 `git branch --merged` 单独作为依据（squash merge
     会让 SHA 不同，`--merged` 判不出来）。
+- **开工前置：先开分支（强制）**：
+  - 任何会改变受版本管理文件的操作（代码、文档、配置、脚本、CI 定义），**动手编辑之前**
+    必须先建分支：`git switch -c <type>/<topic>`，`type` 取 `feat | fix | docs |
+    refactor | chore`，`topic` 用 kebab-case 英文。
+  - **禁止「先在 master 上改或提交、事后再补分支」**：这种顺序必须额外用
+    `git branch -f master origin/master` 把 master 指针归位，而误用 `git reset --hard`
+    会把未提交改动一并丢弃；且 master 受 ruleset 强制，落在 master 上的提交无法直接
+    交付（见下方「仓库保护现状」）。
+  - 分支即交付单元：一次分支只承载一个功能 / 修复，改完即 push 并开 PR，
+    不允许多个不相关改动共用一个分支。
+  - **例外**：只读操作（阅读代码、跑测试、查日志与 CI 状态）与 `.workbuddy/` 下被
+    gitignore 的本地记忆文件，不属于「项目内容改动」，无需建分支。
 - **交付分级：按风险分流，而非按改动行数（强制）**：
   - 判据只有两条——**可逆性**与**影响面**。改动行数不是判据：改 300 行文档风险趋近于
     零，改 1 行扫描行数熔断阈值是可逆性极差的事故。
