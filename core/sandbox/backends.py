@@ -74,7 +74,14 @@ class SubprocessBackend(SandboxBackend):
     name = "subprocess"
 
     # 资源限额档位（需求 §2.B：1.0 vCPU / 1024MB / 512MB scratch）
-    memory_limit_mb: int = 1024
+    # 2026-12-23 CI 夜跑事故：RLIMIT_AS 1GB 在 Linux 上会偶发卡死 pyarrow 建线程
+    # （read_parquet 的 I/O 线程池 pthread_create 报 EAGAIN："Failed to launch
+    # worker thread: Resource temporarily unavailable"）——pandas3 + pyarrow27
+    # 数值栈的虚拟地址空间（glibc arena / OpenBLAS / arrow 内存池预留）已贴近
+    # 1GB，再算上每线程 8MB 栈即抖动越限。RLIMIT_AS 计的是虚拟地址空间而非
+    # RSS，1GB 对此运行时基座没有余量；提到 2048MB 仍为硬上限（真实内存
+    # 占用远低于此），消除偶发假失败。
+    memory_limit_mb: int = 2048
     cpu_seconds: float = 15.0
 
     def is_available(self) -> bool:
