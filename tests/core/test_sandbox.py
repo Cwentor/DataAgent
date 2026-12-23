@@ -142,12 +142,37 @@ def test_run_code_rejects_oversized_table(tmp_path):
     assert "100 行上限" in result.error
 
 
+class _RogueSummaryBackend(SandboxBackend):
+    """假后端：向 outputs 直接写入含协议外键的 summary.json（绕过 save_summary 校验）。"""
+
+    name = "rogue-summary"
+
+    def is_available(self) -> bool:
+        return True
+
+    def run(
+        self,
+        script_path: Path,
+        workspace: Path,
+        *,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> BackendResult:
+        (Path(workspace) / "outputs" / "summary.json").write_text(
+            json.dumps({"rogue_key": 1}), encoding="utf-8"
+        )
+        return BackendResult(
+            returncode=0,
+            stdout="",
+            stderr="",
+            duration_ms=0.0,
+            backend=self.name,
+            limits_enforced=False,
+        )
+
+
 def test_run_code_protocol_foreign_key(tmp_path):
     ws = _make_workspace(tmp_path)
-    (ws / "outputs").mkdir(exist_ok=True)
-    (ws / "outputs" / "summary.json").write_text(json.dumps({"rogue_key": 1}), encoding="utf-8")
-    code = "pass\n"
-    result = run_code(code, ws, name="rogue")
+    result = run_code("pass\n", ws, name="rogue", backend=_RogueSummaryBackend())
     assert not result.ok
     assert "协议外键" in result.error
 
@@ -156,6 +181,104 @@ def test_run_code_timeout_kills(tmp_path):
     ws = _make_workspace(tmp_path)
     result = run_code("while True:\n    pass\n", ws, name="loop", timeout_seconds=2)
     assert not result.ok
+    assert "超时" in result.error
+
+
+def test_run_code_does_not_reuse_stale_summary(tmp_path):
+    """同工作区先后两步：上一步的 summary 不得被下一步当成本步产出。"""
+    ws = _make_workspace(tmp_path)
+    first = run_code(GOOD, ws, name="step1")
+    assert first.ok, first.error
+    second = run_code("x = 1\n", ws, name="step2")
+    assert not second.ok
+    assert "summary.json" in second.error
+    assert second.summary is None
+
+
+def test_run_code_does_not_reuse_stale_echarts(tmp_path):
+    """上一步的 echarts_spec 不得被下一步（未画图）沿用。"""
+    ws = _make_workspace(tmp_path)
+    first = run_code(
+        "save_summary(title='第一步')\n"
+        "save_echarts_spec({'title': {'text': 't'}, 'series': [{'type': 'bar'}]})\n",
+        ws,
+        name="chart1",
+    )
+    assert first.ok and first.echarts_spec is not None
+    second = run_code("save_summary(title='第二步')\n", ws, name="chart2")
+    assert second.ok, second.error
+    assert second.summary["title"] == "第二步"
+    assert second.echarts_spec is None
+
+
+def test_run_code_nonzero_exit_with_partial_summary_fails(tmp_path):
+    """脚本写出 summary 后崩溃（非零退出）：必须判失败，严禁回传部分产物。"""
+
+    class _PartialCrashBackend(SandboxBackend):
+        name = "partial-crash"
+
+        def is_available(self) -> bool:
+            return True
+
+        def run(
+            self,
+            script_path: Path,
+            workspace: Path,
+            *,
+            timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        ) -> BackendResult:
+            (Path(workspace) / "outputs" / "summary.json").write_text(
+                json.dumps({"title": "半成品"}), encoding="utf-8"
+            )
+            return BackendResult(
+                returncode=1,
+                stdout="",
+                stderr="Traceback...\nRuntimeError: boom",
+                duration_ms=1.0,
+                backend=self.name,
+                limits_enforced=False,
+            )
+
+    ws = _make_workspace(tmp_path)
+    result = run_code("pass\n", ws, name="partial", backend=_PartialCrashBackend())
+    assert not result.ok
+    assert result.summary is None
+    assert "RuntimeError: boom" in result.error
+
+
+def test_run_code_timeout_with_partial_summary_fails(tmp_path):
+    """超时前写出 summary 仍必须判超时失败（不认半截产物）。"""
+
+    class _TimeoutWriteBackend(SandboxBackend):
+        name = "timeout-write"
+
+        def is_available(self) -> bool:
+            return True
+
+        def run(
+            self,
+            script_path: Path,
+            workspace: Path,
+            *,
+            timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+        ) -> BackendResult:
+            (Path(workspace) / "outputs" / "summary.json").write_text(
+                json.dumps({"title": "半成品"}), encoding="utf-8"
+            )
+            return BackendResult(
+                returncode=-9,
+                stdout="",
+                stderr="",
+                duration_ms=2.0,
+                backend=self.name,
+                limits_enforced=False,
+                timed_out=True,
+            )
+
+    ws = _make_workspace(tmp_path)
+    result = run_code("pass\n", ws, name="slow", backend=_TimeoutWriteBackend())
+    assert not result.ok
+    assert result.summary is None
     assert "超时" in result.error
 
 

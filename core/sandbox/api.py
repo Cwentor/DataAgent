@@ -6,8 +6,10 @@
    （脚本唯一可写位置）、脚本落盘 ``{workspace}/scripts/``；
 3. 注入 bootstrap 头（限权 builtins + workspace 约束 + 输出协议），与用户
    代码拼接后经后端执行；
-4. 产物校验：``outputs/summary.json`` 必须存在且为合法 JSON、聚合矩阵
-   ≤100 行；``echarts_spec.json`` 可选（须为 dict）。
+4. 产物校验：执行前清理上一步残留的 output 协议文件；进程级失败（超时 /
+   非零退出）先于产物解析即判失败——部分产物 / 陈旧产物不得冒充成功；
+   ``outputs/summary.json`` 必须存在且为合法 JSON、聚合矩阵 ≤100 行；
+   ``echarts_spec.json`` 可选（须为 dict）。
 
 run_code 永不抛沙箱内异常——失败统一结构化为 SandboxResult（ok=False +
 violations / stderr 摘要），供编排层 error_context 与 LLM 自愈消费。
@@ -149,12 +151,47 @@ def run_code(
         raise RuntimeError("runner 占位符替换失败")
     script_path.write_text(script, encoding="utf-8")
 
+    # 1.5) 清理陈旧产物：同一会话工作区的 outputs/ 在同轮多个分析步骤间复用
+    #      （如 s2 因子分解与 s3 维度下钻共用一个 workspace）。上一步写出的
+    #      summary.json / echarts_spec.json 若残留，下一步失败时会被误读成本步
+    #      产出（2026-12-23 CI 夜跑事故：s3 子进程崩溃后沿用 s2 的旧 summary，
+    #      空跑出两份"驱动因子分解"、维度归因整段消失且无告警）。
+    outputs_dir = ws / "outputs"
+    for stale_name in ("summary.json", "echarts_spec.json"):
+        try:
+            (outputs_dir / stale_name).unlink()
+        except FileNotFoundError:
+            pass
+
     # 2) 后端执行（显式传参优先；否则按 SANDBOX_BACKEND 配置解析默认后端）
     backend = backend or _resolve_default_backend()
     result = backend.run(script_path, ws, timeout_seconds=timeout_seconds)
 
+    # 2.5) 进程级失败先于产物解析：超时 / 非零退出即判失败，无论 outputs/ 里
+    #      是否残留部分产物。只认本步进程自身写出的完整产物，严禁把崩溃前
+    #      写了一半的 summary、或上一步的旧产物当成功回传（不吞错原则）。
+    if result.timed_out:
+        return SandboxResult(
+            ok=False,
+            backend=result.backend,
+            duration_ms=result.duration_ms,
+            stdout_tail=result.stdout,
+            error=f"沙箱超时（{timeout_seconds}s 硬上限）",
+            limits_enforced=result.limits_enforced,
+        )
+    if result.returncode != 0:
+        stderr_lines = result.stderr.strip().splitlines()
+        detail = stderr_lines[-1] if stderr_lines else "脚本异常退出（无 stderr 输出）"
+        return SandboxResult(
+            ok=False,
+            backend=result.backend,
+            duration_ms=result.duration_ms,
+            stdout_tail=result.stdout,
+            error=f"沙箱执行失败（returncode={result.returncode}）：{detail}",
+            limits_enforced=result.limits_enforced,
+        )
+
     # 3) 产物协议校验
-    outputs_dir = ws / "outputs"
     summary_path = outputs_dir / "summary.json"
     if not summary_path.exists():
         error = (
@@ -167,7 +204,7 @@ def run_code(
             backend=result.backend,
             duration_ms=result.duration_ms,
             stdout_tail=result.stdout,
-            error=(f"沙箱超时（{timeout_seconds}s 硬上限）" if result.timed_out else error),
+            error=error,
             limits_enforced=result.limits_enforced,
         )
 
