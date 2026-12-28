@@ -844,7 +844,7 @@ class Synthesizer(ABC):
 
 
 class DeterministicSynthesizer(Synthesizer):
-    """确定性合成：基于工具输出拼装洞察 + 图表指令（零幻觉、可测）。"""
+    """确定性合成：基于工具输出拼装洞察 + 图表指令（确定性、可测）。"""
 
     def synthesize(self, result: AgentResult, outputs: list[ToolResult], query: str) -> None:
         """确定性合成：按末位工具类型分派作答模板并回填数据字段（zero LLM, zero hallucination）。"""

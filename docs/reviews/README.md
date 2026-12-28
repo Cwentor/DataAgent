@@ -37,7 +37,7 @@ YYYY-MM-DD-<类型>-<主题关键词>.md
 ```markdown
 # 评审报告｜PR 评审：多工具编排（Multi-Tool Agent）升级（2026-09）
 
-# 评审报告｜深度审计：代码深度与生产健壮性（2026-09）
+# 评审报告｜深度审计：代码深度与工程健壮性（2026-09）
 
 # 评审报告｜就绪度评审：生产就绪度（Production Readiness）（2026-09）
 ```
@@ -55,13 +55,13 @@ YYYY-MM-DD-<类型>-<主题关键词>.md
 | 文件 | 评审报告 | 日期 |
 | --- | --- | --- |
 | [2026-09-05-pr-review-multi-tool-agent.md](2026-09-05-pr-review-multi-tool-agent.md) | PR 评审：多工具编排升级 | 2026-09 |
-| [2026-09-05-code-depth-audit.md](2026-09-05-code-depth-audit.md) | 深度审计：代码深度与生产健壮性 | 2026-09 |
+| [2026-09-05-code-depth-audit.md](2026-09-05-code-depth-audit.md) | 深度审计：代码深度与工程健壮性 | 2026-09 |
 | [2026-09-05-production-readiness-audit.md](2026-09-05-production-readiness-audit.md) | 就绪度评审：生产就绪度 | 2026-09 |
 | [2026-09-06-audit-chatbi-domain-specificity.md](2026-09-06-audit-chatbi-domain-specificity.md) | 深度审计：ChatBI 领域专业性与问数能力穿透 | 2026-09 |
 | [2026-09-06-repair-chatbi-domain-specificity.md](2026-09-06-repair-chatbi-domain-specificity.md) | 缺陷修复：ChatBI 领域专业性整改闭环 | 2026-09 |
 | [2026-09-06-audit-authentication-error-null-root.md](2026-09-06-audit-authentication-error-null-root.md) | 深度审计：AuthenticationError 空根遗留风险项核实 | 2026-09 |
-| [2026-09-06-readiness-final-signoff.md](2026-09-06-readiness-final-signoff.md) | 就绪度评审：终态生产就绪度综合审计与防退化验收 | 2026-09 |
-| [2026-09-09-changelog-enterprise-data-agent.md](2026-09-09-changelog-enterprise-data-agent.md) | 升级变更记录：企业级 Data Agent 重型升级 | 2026-09 |
+| [2026-09-06-readiness-final-signoff.md](2026-09-06-readiness-final-signoff.md) | 就绪度评审：问数链路综合审计与防退化验收 | 2026-09 |
+| [2026-09-09-changelog-enterprise-data-agent.md](2026-09-09-changelog-enterprise-data-agent.md) | 升级变更记录：Data Agent 多步分析能力升级 | 2026-09 |
 | [2026-09-10-benchmark-judge-data-agent-e2e.md](2026-09-10-benchmark-judge-data-agent-e2e.md) | 质量验收：Data Agent 全链路基准裁决（六维度 69 分 FAIL） | 2026-09 |
 | [2026-09-11-audit-pi-agent-harness-gap-analysis.md](2026-09-11-audit-pi-agent-harness-gap-analysis.md) | 架构审计：pi-agent-harness 对齐差距分析 | 2026-09 |
 | [2026-09-26-audit-orchestration-concurrency.md](2026-09-26-audit-orchestration-concurrency.md) | 审计：编排层并发安全前置审计 | 2026-09 |
