@@ -16,3 +16,6 @@ langgraph-checkpoint-sqlite==3.1.1
 httpx==0.28.1
 fastapi==0.141.1
 uvicorn==0.54.0
+# MCP 服务端适配（web/mcp_server.py）：官方 Python SDK，仅作对外协议接入层；
+# 领域内核 requirements.txt 不变。升级走独立 PR + 全量回归门。
+mcp==1.30.0

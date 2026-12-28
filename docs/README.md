@@ -73,6 +73,7 @@
 | Issue #28 | 真 xlsx 导出（openpyxl 序列化终点）与 PDF 打印样式（CSV 伪装 excel 收口） | [design](designs/2026-11-02-issue28-xlsx-export-design.md) | — | — |
 | Issue #26 | 定时化风险报表最小闭环（判定规则契约 + 确定性巡检执行器 + 报告渲染 + CLI，订阅调度渠道后置） | [design](designs/2026-11-03-risk-report-mvp-design.md) | — | — |
 | Issue #27 | 语义目录 Web API（json 唯一事实源不变，API 为受控写入界面） | [design](designs/2026-11-03-semantic-catalog-web-api-design.md) | [plan](plans/2026-11-03-semantic-catalog-web-api-plan.md) | — |
+| MCP 服务端接入（已实施） | 受控取数暴露为 MCP Server（动机与必要性论证、安全边界、面试问答口径） | [design](designs/2026-12-28-mcp-server-exposure-design.md) | — | [评审](reviews/2026-12-28-pr-review-mcp-server.md) |
 
 > 评审归档清单见 [reviews/README.md](reviews/README.md)。
 > 运行期产物（`logs/`、根目录 `analytics_sandbox.duckdb`）不入 docs 分类体系。

@@ -80,3 +80,4 @@ YYYY-MM-DD-<类型>-<主题关键词>.md
 | [2026-10-28-audit-code-redundancy.md](2026-10-28-audit-code-redundancy.md) | 深度审计：代码冗余（该用数据结构 / 反复调用 / 死代码 / 过渡设计 + 测试真冗余与有意冗余的分界）——1 条已实测崩溃（`web/service.py` 重复实现漏 expression 分支）、SQL 每查询解析 3 次、`core/skills` 整包零调用 | 2026-10 |
 | [2026-12-23-repair-ci-sandbox-stale-output.md](2026-12-23-repair-ci-sandbox-stale-output.md) | 缺陷修复：CI 夜跑沙箱分析偶发假失败——RLIMIT_AS 过紧致 pyarrow 建线程 EAGAIN + run_code 沿用陈旧产物误判成功（同步修复 Pages 未启用） | 2026-12 |
 | [2026-12-28-pr-review-standard-crypto-jwt.md](2026-12-28-pr-review-standard-crypto-jwt.md) | PR 评审：安全基础设施标准库替换（AES-256-GCM 与 PyJWT） | 2026-12 |
+| [2026-12-28-pr-review-mcp-server.md](2026-12-28-pr-review-mcp-server.md) | PR 评审：MCP Server 受控取数暴露 | 2026-12 |

@@ -93,6 +93,20 @@ def test_broken_reference_in_python_comment_fails(tmp_path: Path) -> None:
     assert "docs/designs/ghost-design.md" in result.stdout
 
 
+def test_virtualenv_directories_are_ignored(tmp_path: Path) -> None:
+    """本地 .venv / venv 第三方依赖目录内的文档字符串引用不参与仓库链接判定。"""
+    site_pkg = tmp_path / ".venv" / "Lib" / "site-packages" / "pkg"
+    site_pkg.mkdir(parents=True)
+    (site_pkg / "types.py").write_text(
+        '"""见 docs/specification/draft/basic.md"""\n', encoding="utf-8"
+    )
+    (site_pkg / "NOTICE.md").write_text("[许可证](../../License.txt)\n", encoding="utf-8")
+
+    result = _run(tmp_path)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_repository_docs_are_clean() -> None:
     """仓库真实文档必须全部可达（守住既有基线，防止后续改名漏改）。"""
     result = subprocess.run(
