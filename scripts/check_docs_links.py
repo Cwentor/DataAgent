@@ -38,6 +38,8 @@ EXCLUDE_DIRS = {
     "build",
     "logs",
     "node_modules",
+    ".venv",
+    "venv",
 }
 
 # Markdown 链接：[文本](目标)；目标内不含空白与右括号
