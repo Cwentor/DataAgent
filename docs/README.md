@@ -34,7 +34,8 @@
 [特性总览](guides/features.md)（[EN](guides/features.en.md)） ·
 [开发手册](guides/development.md) · [环境配置](guides/configuration.md) ·
 [Web UI 与 API](guides/api.md) · [安全模型](guides/security.md) ·
-[质量保障](guides/quality.md) · [演进里程碑](guides/roadmap.md)
+[质量保障](guides/quality.md) · [演进里程碑](guides/roadmap.md) ·
+[技术栈选型说明](guides/tech-stack.md)
 
 ## 四、期次总索引
 
@@ -61,6 +62,7 @@
 | 二十四期 | 物理元数据面下沉 EngineAdapter | [design](designs/2026-10-26-physical-columns-adapter-design.md) | [plan](plans/2026-10-26-physical-columns-adapter-plan.md) | [tasks](tasks/2026-10-26-physical-columns-adapter-tasks.md) |
 | 二十五期 | Hive 执行后端（PyHive HTTP transport） | [design](designs/2026-10-27-hive-backend-design.md) | [plan](plans/2026-10-27-hive-backend-plan.md) | [tasks](tasks/2026-10-27-hive-backend-tasks.md) |
 | 选型复盘 | 全期技术栈选型对比矩阵（一至二十二期集中补记；二十三期起各期 design §4 自带） | [analysis](designs/2026-10-26-tech-stack-selection-retrospective-analysis.md) | — | — |
+| 选型说明 | 全栈技术选型说明与面试问答口径（反映 2026-12-28 安全基础库替换后现状） | [guide](guides/tech-stack.md) | — | — |
 | 穿插审计 | 五后端本地 Docker 实测（连通性/实用性/调度链路稳定性） | — | — | 报告见 [reviews](reviews/2026-10-27-audit-five-backend-docker-matrix.md) |
 | 穿插审计 | 全项目问题诊断（两轮）：P0 超时脏连接 / P1 熔断与依赖缺口 / P2 技术债 / 防线时效性复查 | — | — | 报告见 [reviews](reviews/2026-10-27-audit-project-issues.md) |
 | 二十六期（已实施） | 扫描行预检两段式（duckdb 先行；审计 §9.3「预检开销」收口） | [design](designs/2026-10-27-scan-precheck-two-stage-design.md) | [plan](plans/2026-10-27-scan-precheck-two-stage-plan.md) | [tasks](tasks/2026-10-27-scan-precheck-two-stage-tasks.md)（T1-T7 完成）· [评审](reviews/2026-10-27-design-review-scan-precheck-two-stage.md)（P0 已全部闭合） |
