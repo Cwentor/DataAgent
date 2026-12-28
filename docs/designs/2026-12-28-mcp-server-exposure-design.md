@@ -187,8 +187,9 @@ MCP 工具，需要 `args_schema` 校验、外部工具结果审计和防提示�
 4. **服务端自愈重试依赖本地模型配置**：外部 DSL 编译或执行报错时，`run_guarded_query` 会先尝试调用
    服务端 `rewriter`（`agent.pipeline.rewrite_dsl`）重写；本机没配可用 LLM 时重写失败，会把**原始报错**
    原样返回给外部客户端，由外部模型自己改 DSL 重试，不会静默吞错或无限重试。
-5. **已验证与未验证的范围**：单测与官方 `mcp` 客户端 stdio 端到端握手已自动化验证；本次未在图形界面
-   Claude Desktop 里手工点一遍（GUI 验证步骤见 §七，配置好即可自己跑一次）。
+5. **已验证与未验证的范围**：单测与官方 `mcp` 客户端 stdio 端到端握手已自动化验证；图形客户端已在
+   WorkBuddy「MCP 服务管理」中接入并实测调用通过（见 §七 实测记录与截图）。Claude Desktop 图形界面
+   未单独打开验证，两者使用的 stdio 传输与官方协议帧格式一致，配置方式见 §4.5。
 
 ## 六、面试拷问答辩 Q&A
 
@@ -263,8 +264,17 @@ MCP 工具，需要 `args_schema` 校验、外部工具结果审计和防提示�
 > 未登记字段拒绝、伪造 principal 不生效，以及按主体过滤 schema 和口径检索。最后用官方 SDK 的 stdio 客户端真实拉起
 > `python -m web.mcp_server` 子进程，做了一次协议握手、列工具和读 schema 的端到端测试。
 
-截至本文落盘，自动化测试已验证协议端到端；Claude Desktop 图形界面的连接尚未在本环境手工跑过。
-如果你面试前按 §七 第 4 步在 GUI 里亲自跑通，可以在上面那段后面补一句「桌面客户端里我也连过验证过」；没跑过就保持上面的口径。
+截至 2026-12-28，除自动化测试外，还已在 WorkBuddy 图形客户端里真实接入 `dataagent` 并调通查数、
+口径检索、越权拦截和契约拒绝（实测数据见 §七）。Claude Desktop 没有单独打开 GUI 点过，如果面试官追问，
+照实说「我在 WorkBuddy 这个 MCP 客户端里图形界面连过并实测调用通过，Claude Desktop 用的是同一套 stdio
+协议和配置格式，配 JSON 就能接」，不要含糊说成 Claude Desktop 也点过。
+
+**Q13：外部客户端没有服务端的模型 API Key，自然语言查数怎么跑？**
+> 要分工具看。`query_metric` 这种直接吃一句中文自然语言的内部工具，底层要用服务端配置的 LLM 把它翻成 DSL；
+> 服务端没配可用模型 Key 时会返回 401 鉴权失败。但在 MCP 模式下更自然的用法是：客户端宿主本身就是大模型
+> （比如 WorkBuddy 或 Claude Desktop），它先调 `describe_schema` 拿到字段、再调 `explain_glossary` 确认口径，
+> 由宿主模型自己生成一份 DSL 传给 `execute_dsl_query`。这条路径不调用服务端 LLM、零 API Key，SQL 照样由我的
+> 确定性编译器生成，权限照样注入。
 
 ## 七、维护者自检实验（面试前亲手做一遍，半小时内可完成）
 
@@ -277,6 +287,26 @@ MCP 工具，需要 `args_schema` 校验、外部工具结果审计和防提示�
    `"no_such_field"`，观察第一次报 `ContractValidationError`、第二次报编译层 `未登记的字段`。
 3. **验证身份伪造无效**：调 `query_metric` 时额外传 `"principal": "admin"`，用 `--principal restricted` 启动的
    服务跑，结果仍只返回 restricted 可见范围。
-4. **接一次真实 GUI 客户端**：把 §4.5 的 JSON 写进 Claude Desktop 或 Cherry Studio 的 MCP 配置（配好本地
-   Ollama Qwen3，或先在 `execute_dsl_query` 路径下测），问一句「2024 年 6 月 GMV 是多少」，再用
-   `--principal restricted` 的配置问同一句话，对比结果范围。
+4. **接一次真实 GUI 客户端**：已在 WorkBuddy 完成（见下方实测记录）。如需再换 Claude Desktop 或 Cherry Studio
+   验证，把 §4.5 的 JSON 写进对应客户端的 MCP 配置即可；其中 `query_metric` 需服务端配好本地 Ollama Qwen3
+   或有效 API Key，也可以直接让客户端模型走 `describe_schema` → `execute_dsl_query` 路径（零模型 Key）。
+
+### 7.1 WorkBuddy 图形客户端实测记录（2026-12-28）
+
+配置写入 `~/.workbuddy/mcp.json` 后，在 WorkBuddy「插件 → 自定义连接器 → MCP 服务管理」编辑器中保存并启用，
+服务显示绿灯（`dataagent` 5/5 个工具已启用）：
+
+![DataAgent MCP Server 在 WorkBuddy 接入成功](../assets/mcp-workbuddy-connected.png)
+
+在 WorkBuddy 对话中通过原生 MCP 工具通道（`mcp__dataagent__*`）实际调用结果：
+
+| 操作 | 关键返回结果 | 说明 |
+|---|---|---|
+| `describe_schema()` | `principal="analyst"`，返回 60 个可见字段、15 张表、7 条指标口径 | 宿主模型据此对齐字段名，不碰数据库 |
+| `explain_glossary(query="GMV 怎么算", top_k=2)` | 命中 `gmv`：`SUM(order_detail.split_total_amount)`，耗时约 0.85ms | 纯本地 TF-IDF 口径检索，零 LLM |
+| `execute_dsl_query` 按省份汇总已支付订单（`order_status='1002'`）GMV | 返回 5 行：广东 1,753,951.5、北京 1,813,750.5、上海 1,694,188.0、江苏 1,567,119.0、浙江 1,442,755.0；SQL 自动带上 `pr.province_name IN ('广东', '浙江', '江苏', '北京', '上海')` | 调用方 DSL 只写了 `order_status` 过滤，省份 `IN` 条件是 `apply_policy` 强制注入的，耗时约 86ms |
+| `execute_dsl_query` 显式过滤未授权省份「四川」 | `success=True`、`row_count=0`，SQL 同时含 `pr.province_name = '四川' AND pr.province_name IN (...)`，`qa_findings` 给出 `empty_result` 提示 | RLS 用 AND 叠加而非覆盖用户条件，越权省份查不出数据但接口不报错；空集原因同时暴露给调用方 |
+| `execute_dsl_query` 塞入额外键 `raw_sql="DROP TABLE order_detail"` | `success=False`，`meta.error_type="ContractValidationError"`，报错含 `extra_forbidden` | 契约层直接拒绝，SQL 编译与执行均未触发 |
+
+面试时最值得指着说的细节是第二组对比：模型**没提省份**时被自动加上 `IN` 白名单；模型**主动指定越权省份**时，
+白名单条件与它写的条件做 AND，结果是合法空集（0 行）而不是报错，同时 `qa_findings` 把「过滤条件可能冲突」提示给外部模型。
