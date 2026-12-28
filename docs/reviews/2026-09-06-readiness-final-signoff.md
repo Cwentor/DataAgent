@@ -1,17 +1,19 @@
-# 评审报告｜就绪度评审：终态生产就绪度综合审计与防退化验收（2026-09）
+# 评审报告｜就绪度评审：问数链路综合审计与防退化验收（2026-09）
 
 - 评审对象：FutureBI（规格驱动 ChatBI：NL → DSL(JSON) → 确定性 SQL 编译器 → DuckDB），审计基线 commit `f70f4e3`
 - 评审方式：全量代码走读（exec / semantic / security / agent / tools / web / auth / present / persistence）+ 历史评审报告逐项闭环对照 + 全量测试与质量门实测
 - 实测结果：`pytest -q` **350 passed（39.09s）**；`black --check .` **104 files clean**；`ruff check .` **clean**
 - 对照基准：[`2026-09-05-production-readiness-audit.md`](2026-09-05-production-readiness-audit.md)（80/100，159 passed）、[`2026-09-05-code-depth-audit.md`](2026-09-05-code-depth-audit.md)（P0-1~P0-6）、[`2026-09-05-pr-review-multi-tool-agent.md`](2026-09-05-pr-review-multi-tool-agent.md)（P0×1 / P1×5 / P2×8）
 
+> 口径校准（2026-12-28）：去除早期评审/计划中超出本地个人项目验证范围的「企业级 / 工业级 / 生产上线就绪」等措辞，实测数据与代码证据未改动。
+
 ---
 
 ## 1. 终验结论与就绪度打分
 
-- **系统阶段判定**：**达到工业级生产上线标准（Production Ready）**（附 3 项上线前建议整改，均为小改动，不构成阻断）
+- **系统阶段判定**：**核心问数链路功能与防护机制已跑通，具备本地演示与联调条件**（个人项目，未经生产环境部署与真实业务验证）
 - **综合健康度评分**：**92 / 100**（较前期审计基准 80 分 +12：历史 P0-1~P0-6 全部实质性闭环，新引入的路由/多工具/记忆三能力均收敛且未破坏既有防线，测试规模 159 → 350）
-- **Sign-off 核心结论**：**【准予上线】**
+- **Sign-off 核心结论**：**【本地场景验收通过（不含生产上线许可）】**
 
 评分依据：五个非协商审计维度全部有真实实现与测试闭环，无 P0/P1 硬伤残留；扣分集中在 4 处纵深防御不一致（任务结果属主校验缺失、澄清槽位单键隔离、双连接池并发闸旁路面、LLM 规划分支槽位断裂），均已定位到行号且利用门槛高（详见 §3）。
 
@@ -21,15 +23,15 @@
 
 | 核心模块 / 新特性 | 当前代码具体实现文件 | 审查判定 | 现存隐患 / 待优化点 |
 |---|---|---|---|
-| **P0-1 只读 AST 校验** | `exec/guards.py:199-231`（`_assert_read_only_structure`：sqlglot 解析 → 恰好一条语句 → 根节点必须 SELECT/UNION → 全树 walk 拒绝被禁函数/引号字面量表/SELECT INTO）；四层防线入口 `assert_read_only_sql`（`:233-261`：语句形态 + 语句级黑名单 `:83-103`（含 COPY/EXPORT/IMPORT/INSTALL/LOAD）+ 函数家族黑名单 `:117-138` + `FROM '<path>'` 拒绝 `:141`），`execute_sql` 入口强制调用（`:410`） | **工业级完备** | 函数层为"AST 遍历 + 家族黑名单"而非正向函数白名单（结构性白名单已覆盖根节点）；未来新增自定义读文件扩展函数需手动追加家族规则 |
-| **P0-2 元数据单轨化** | `semantic/catalog_loader.py`：物理面读 `information_schema.columns`（`:97-108`）+ `config/semantic.json` 覆写（`:161-212`）+ 维度成员词汇表从 dim 表 distinct 重建（`:111-130`）；启动时 `refresh_catalog`（`web/service.py:562-573`）；内置默认降级为回退且逐字段与物理元数据强校验（`:215-233`） | **工业级完备** | `_field_metadata` 中文注释仍未被程序消费（目录只消费 information_schema + 覆写），中文标签走 `present/labels.py` 硬编码（展示层，非安全面） |
-| **P0-3 动态 RLS 策略** | `security/policy_loader.py:45-89`（config/policies.json 重建 POLICIES + PRINCIPAL_ATTRS）+ 参数化谓词模板 `{"field":"province","operator":"in","param":"principal.provinces"}`（`config/policies.json:12-14,19-21`）在施加时按主体解析（`security/guard.py:22-41`）；改权限/加主体只改 JSON | **工业级完备** | 暂无运行时热加载（启动时刷新；改策略需重启或重调 `refresh_policies`） |
-| **并发治理与连接池** | `exec/pool.py:24-82`（固定容量只读连接池，池满阻塞排队）+ 全局信号量 `BoundedSemaphore(MAX_CONCURRENT_QUERIES)`（`web/service.py:172`）+ DATA_QUERY 路径池取还 + 持闸（`:407-427`）；另有 principal 感知结果缓存 LRU+TTL 默认关闭（`exec/query_cache.py:30-49,99-115`） | **工业级完备**（主链路） | 双池并存：`web/service.py:174-185` 自建池 ≠ `exec/pool.py:88-103` 工具层单例池；GLOSSARY_EXPLAIN 分支不持 `_query_gate`（见 §3-R3） |
-| **意图识别与分流** | 五分类 `IntentType`（`agent/router/intent_router.py:55-65`）+ `RouteDecision` 契约（`:75-99`）+ 三级分派 Fast-Path→LLM→规则兜底（`:386-413,418-456,461-502,507-588`），异常一律安全降级为 CLARIFY（`:401-411`）；`web/service.py:308-470` 五分支物理隔离：CHITCHAT 零 DB 触达且不清 `last_dsl`（`:308-318`）、SYSTEM_ACTION 白名单动作（`:74-118`）、CLARIFY 反问（`:319-340`） | **工业级完备** | 关键词表仍为中文语料确定性枚举（有 LLM 分类 + 兜底 CLARIFY 双保险，误分流落入反问而非错误执行） |
-| **多工具编排链路** | `agent/tool_agent.py`：LLM 规划器只能选注册工具 + 参数严格校验（`:320-324`）、max_steps 3~5（`:529-531`）、永久错误短路（`:714-722`）、轨迹落审计（`:700-712`）；4 个内置工具全部经 `tools/builtins/_query_core.py:66-185 run_guarded_query`：`apply_policy`（`:125`）→ `compile_sql` → `execute_sql`（AST 只读校验）→ 自愈后**重新 apply_policy**（`:166`）；全链路无一处裸拼 SQL；导出含脱敏 + CSV 公式注入防御（`export_report_tool.py:98-105,207-217`） | **工业级完备** | LLM 规划器 DATA_QUERY 分支的 clarify 不进槽位回填（PR 评审 P1-5 残余一半，见 §3-R4）；`export_report_tool.py:45` 仍暴露 `principal` 死字段（消费的是 `ctx.principal`，无提权，契约卫生欠佳） |
-| **会话记忆与指代消解** | `agent/memory.py`：结构化继承上轮 `QueryDSL.last_dsl`（`SessionState:93-107`），`resolve_context` 判定 fresh/inherit/drilldown 并结构化合并增量（`:486-539`）、合并前 `strip_rls_filters` 剥离已注入 RLS 保证恰好注入一次（`:414-430`）；`SessionStore.get/clear` 按 `(session_id, user_id)` 强隔离、跨用户返回 None（`:167-195,215-224`）；SQLite 持久化 WAL（`persistence/kvstore.py:53-72`） | **工业级完备** | `SessionStore.update` 不校验原归属（同 session_id 被另一用户 update 会覆盖，`:197-213`）；澄清槽位 `ClarifySlotStore` 仅按 session_id 单键（`agent/slotfill.py:59-101`，见 §3-R2） |
-| **呈现与可信溯源** | `present/viz.py:87-122` 六形态自适应（number/line/bar/pie/pivot/table）+ 数值占比/基数/正数信号（`:38-84`）+ ECharts option 渲染契约（`:159-218`）；`present/explain.py` DSL→中文计算说明；响应透出 `sql/dsl/explanation/context_summary/clarify_filled/steps`（`web/service.py:429-470,556-558`）+ 审计含路由字段（`:513-532`） | **工业级完备** | 透视表（pivot）为分组表格渲染，无交叉表宽长转换（前端形态限制，非缺陷） |
-| **认证与部署形态** | principal 服务端强制绑定、客户端声明忽略并告警（`web/server.py:343-353`）；登录限流（`:191-211`）；启动强校验拒绝弱 JWT 密钥与 AUTH_ENABLED=0（`:462-483`）；会话绑定归属校验（`:446-459`）；PBKDF2 每用户随机盐（`auth/identity.py:27-46`）；会话/槽位/限流可外置 SQLite 共享存储（`auth/session.py:98-171`、`persistence/kvstore.py`） | **工业级完备** | 仍为标准库 `ThreadingHTTPServer`（生产建议反代 + TLS 终结，`docs/` 已有部署说明）；异步任务结果缺属主校验（§3-R1） |
+| **P0-1 只读 AST 校验** | `exec/guards.py:199-231`（`_assert_read_only_structure`：sqlglot 解析 → 恰好一条语句 → 根节点必须 SELECT/UNION → 全树 walk 拒绝被禁函数/引号字面量表/SELECT INTO）；四层防线入口 `assert_read_only_sql`（`:233-261`：语句形态 + 语句级黑名单 `:83-103`（含 COPY/EXPORT/IMPORT/INSTALL/LOAD）+ 函数家族黑名单 `:117-138` + `FROM '<path>'` 拒绝 `:141`），`execute_sql` 入口强制调用（`:410`） | **覆盖较完整** | 函数层为"AST 遍历 + 家族黑名单"而非正向函数白名单（结构性白名单已覆盖根节点）；未来新增自定义读文件扩展函数需手动追加家族规则 |
+| **P0-2 元数据单轨化** | `semantic/catalog_loader.py`：物理面读 `information_schema.columns`（`:97-108`）+ `config/semantic.json` 覆写（`:161-212`）+ 维度成员词汇表从 dim 表 distinct 重建（`:111-130`）；启动时 `refresh_catalog`（`web/service.py:562-573`）；内置默认降级为回退且逐字段与物理元数据强校验（`:215-233`） | **覆盖较完整** | `_field_metadata` 中文注释仍未被程序消费（目录只消费 information_schema + 覆写），中文标签走 `present/labels.py` 硬编码（展示层，非安全面） |
+| **P0-3 动态 RLS 策略** | `security/policy_loader.py:45-89`（config/policies.json 重建 POLICIES + PRINCIPAL_ATTRS）+ 参数化谓词模板 `{"field":"province","operator":"in","param":"principal.provinces"}`（`config/policies.json:12-14,19-21`）在施加时按主体解析（`security/guard.py:22-41`）；改权限/加主体只改 JSON | **覆盖较完整** | 暂无运行时热加载（启动时刷新；改策略需重启或重调 `refresh_policies`） |
+| **并发治理与连接池** | `exec/pool.py:24-82`（固定容量只读连接池，池满阻塞排队）+ 全局信号量 `BoundedSemaphore(MAX_CONCURRENT_QUERIES)`（`web/service.py:172`）+ DATA_QUERY 路径池取还 + 持闸（`:407-427`）；另有 principal 感知结果缓存 LRU+TTL 默认关闭（`exec/query_cache.py:30-49,99-115`） | **覆盖较完整**（主链路） | 双池并存：`web/service.py:174-185` 自建池 ≠ `exec/pool.py:88-103` 工具层单例池；GLOSSARY_EXPLAIN 分支不持 `_query_gate`（见 §3-R3） |
+| **意图识别与分流** | 五分类 `IntentType`（`agent/router/intent_router.py:55-65`）+ `RouteDecision` 契约（`:75-99`）+ 三级分派 Fast-Path→LLM→规则兜底（`:386-413,418-456,461-502,507-588`），异常一律安全降级为 CLARIFY（`:401-411`）；`web/service.py:308-470` 五分支物理隔离：CHITCHAT 零 DB 触达且不清 `last_dsl`（`:308-318`）、SYSTEM_ACTION 白名单动作（`:74-118`）、CLARIFY 反问（`:319-340`） | **覆盖较完整** | 关键词表仍为中文语料确定性枚举（有 LLM 分类 + 兜底 CLARIFY 双保险，误分流落入反问而非错误执行） |
+| **多工具编排链路** | `agent/tool_agent.py`：LLM 规划器只能选注册工具 + 参数严格校验（`:320-324`）、max_steps 3~5（`:529-531`）、永久错误短路（`:714-722`）、轨迹落审计（`:700-712`）；4 个内置工具全部经 `tools/builtins/_query_core.py:66-185 run_guarded_query`：`apply_policy`（`:125`）→ `compile_sql` → `execute_sql`（AST 只读校验）→ 自愈后**重新 apply_policy**（`:166`）；全链路无一处裸拼 SQL；导出含脱敏 + CSV 公式注入防御（`export_report_tool.py:98-105,207-217`） | **覆盖较完整** | LLM 规划器 DATA_QUERY 分支的 clarify 不进槽位回填（PR 评审 P1-5 残余一半，见 §3-R4）；`export_report_tool.py:45` 仍暴露 `principal` 死字段（消费的是 `ctx.principal`，无提权，契约卫生欠佳） |
+| **会话记忆与指代消解** | `agent/memory.py`：结构化继承上轮 `QueryDSL.last_dsl`（`SessionState:93-107`），`resolve_context` 判定 fresh/inherit/drilldown 并结构化合并增量（`:486-539`）、合并前 `strip_rls_filters` 剥离已注入 RLS 保证恰好注入一次（`:414-430`）；`SessionStore.get/clear` 按 `(session_id, user_id)` 强隔离、跨用户返回 None（`:167-195,215-224`）；SQLite 持久化 WAL（`persistence/kvstore.py:53-72`） | **覆盖较完整** | `SessionStore.update` 不校验原归属（同 session_id 被另一用户 update 会覆盖，`:197-213`）；澄清槽位 `ClarifySlotStore` 仅按 session_id 单键（`agent/slotfill.py:59-101`，见 §3-R2） |
+| **呈现与可信溯源** | `present/viz.py:87-122` 六形态自适应（number/line/bar/pie/pivot/table）+ 数值占比/基数/正数信号（`:38-84`）+ ECharts option 渲染契约（`:159-218`）；`present/explain.py` DSL→中文计算说明；响应透出 `sql/dsl/explanation/context_summary/clarify_filled/steps`（`web/service.py:429-470,556-558`）+ 审计含路由字段（`:513-532`） | **覆盖较完整** | 透视表（pivot）为分组表格渲染，无交叉表宽长转换（前端形态限制，非缺陷） |
+| **认证与部署形态** | principal 服务端强制绑定、客户端声明忽略并告警（`web/server.py:343-353`）；登录限流（`:191-211`）；启动强校验拒绝弱 JWT 密钥与 AUTH_ENABLED=0（`:462-483`）；会话绑定归属校验（`:446-459`）；PBKDF2 每用户随机盐（`auth/identity.py:27-46`）；会话/槽位/限流可外置 SQLite 共享存储（`auth/session.py:98-171`、`persistence/kvstore.py`） | **覆盖较完整** | 仍为标准库 `ThreadingHTTPServer`（生产建议反代 + TLS 终结，`docs/` 已有部署说明）；异步任务结果缺属主校验（§3-R1） |
 
 ---
 

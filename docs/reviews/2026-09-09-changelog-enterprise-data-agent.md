@@ -1,11 +1,13 @@
-# 评审报告｜升级变更记录：企业级 Data Agent 重型升级（2026-09）
+# 评审报告｜升级变更记录：Data Agent 多步分析能力升级（2026-09）
 
 > 分支：feat/relaxed-chat-constraints；计划与决策详见
 > [docs/plans/2026-09-09-enterprise-data-agent-plan.md](../plans/2026-09-09-enterprise-data-agent-plan.md)
 
+> 口径校准（2026-12-28）：去除早期评审/计划中超出本地个人项目验证范围的「企业级 / 工业级 / 生产上线就绪」等措辞，实测数据与代码证据未改动。
+
 ## 升级总览
 
-FutureBI 从"契约绑定的 ChatBI 引擎"升级为"全周期企业级 Data Agent"：
+FutureBI 从"契约绑定的 ChatBI 引擎"扩展为覆盖多步分析的 Data Agent：
 在**完整保留**既有确定性安全底座（DSL 契约 -> 确定性编译 -> 受控执行）的前提下，
 新增多步分析推理、根因归因、沙箱代码执行与自主报告合成能力。
 

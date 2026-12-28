@@ -1,13 +1,13 @@
 """LLM 驱动的 NL -> DSL Agent。
 
-流程（零幻觉约束）：
+流程（契约与确定性约束）：
 1. 调用 LLM，要求只输出 QueryDSL JSON；
 2. 从输出中提取 JSON（容忍少量 Markdown 代码块包裹）；
 3. QueryDSL.model_validate 严格校验 —— 任何未知字段/非法枚举直接判失败；
 4. 校验失败时把错误反馈给 LLM 重试（最多 max_retries 次）；
 5. 重试耗尽仍失败 -> 抛 PipelineError（拒绝，绝不猜测）。
 
-该实现不直接接触 SQL：DSL 产出后交给 compiler 编译，从机制上杜绝注入。
+该实现不直接接触 SQL：DSL 产出后交给 compiler 编译，从机制上收敛 SQL 注入面。
 """
 
 from __future__ import annotations
