@@ -122,6 +122,31 @@ def test_jwt_issuer_and_audience_enforced():
         decode_token(token, "secret", issuer="dataagent", audience="evil")
 
 
+def test_jwt_alg_none_and_non_int_exp_rejected():
+    """fail-closed：alg=none 未签名令牌与非整数 exp 均拒绝（防算法降级/类型绕过）。"""
+    import base64
+    import json as _json
+
+    header = base64.urlsafe_b64encode(_json.dumps({"alg": "none"}).encode()).decode().rstrip("=")
+    payload = (
+        base64.urlsafe_b64encode(
+            _json.dumps({"sub": "bob", "iss": "i", "aud": "a", "exp": 9999999999}).encode()
+        )
+        .decode()
+        .rstrip("=")
+    )
+    with pytest.raises(TokenError):
+        decode_token(f"{header}.{payload}.", "secret", issuer="i", audience="a")
+
+    token = create_token("bob", "secret", issuer="i", audience="a", ttl_seconds=60)
+    forged = create_token(
+        "bob", "secret", issuer="i", audience="a", ttl_seconds=60, extra={"exp": "9999999999"}
+    )
+    assert token and forged
+    with pytest.raises(TokenError, match="过期"):
+        decode_token(forged, "secret", issuer="i", audience="a")
+
+
 def test_jwt_never_carries_principal_claim():
     """令牌只携带身份标识，绝不携带 principal —— 权限由服务端每次重新映射。"""
     token = create_token(
