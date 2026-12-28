@@ -1,4 +1,4 @@
-"""core 包：企业级 Data Agent 的四层核心（检索门面 / 编排器 / 沙箱 / 技能包）。
+"""core 包：Data Agent 能力层的四个模块（检索门面 / 编排器 / 沙箱 / 技能包）。
 
 分层职责与安全边界（与 docs/plans/2026-09-09-enterprise-data-agent-plan.md 一致）：
 - ``core.retrieval``：既有问数防御链路（semantic -> compiler -> exec）的门面，
@@ -6,7 +6,7 @@
   "LLM 永不产出裸 SQL"的确定性边界；
 - ``core.orchestrator``：有状态图式编排（StateGraph 范式），六节点 + 条件边 +
   HITL 澄清中断 + 反思重规划；
-- ``core.sandbox``：多租户沙箱代码解释器（AST 静态校验 + 可插拔执行后端 +
+- ``core.sandbox``：受限环境里的沙箱代码解释器（AST 静态校验 + 可插拔执行后端 +
   Parquet 数据交换协议）；
 - ``core.skills``：预置归因与分析技能（熵下钻 / 指标分解树 / DTW /
   Holt-Winters / Shapley）。

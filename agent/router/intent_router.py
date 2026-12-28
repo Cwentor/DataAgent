@@ -395,7 +395,7 @@ def extract_entities(query: str) -> dict[str, Any]:
 # IntentRouter：分级路由核心
 # --------------------------------------------------------------------------- #
 class IntentRouter:
-    """生产级意图路由器：Fast-Path -> LLM 语义分类 -> 规则兜底 三级分派。
+    """意图路由器：Fast-Path -> LLM 语义分类 -> 规则兜底 三级分派。
 
     - ``route(query, history=None, last_dsl=None, principal=None)`` 为主入口；
     - 任何异常都不外抛：LLM 调用失败 / 解析失败一律降级到规则兜底，

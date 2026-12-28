@@ -4,7 +4,7 @@ This is the full DataAgent feature list, organized by evolution phase. The READM
 
 ## Foundation (Phases 1–13)
 
-The ChatBI query-engine groundwork; every item below still runs in production today.
+The ChatBI query-engine groundwork; every item below still works today.
 
 - **Semantic layer & contract (Phases 1, 8)**: semantic DSL with a field-whitelist catalog; Pydantic V2 + `extra="forbid"` strong contracts — fields, operators and aggregations are closed enums; multi-metric period-over-period, window functions, date gap-filling, grouped Top-N
 - **Agent dual path (Phase 2)**: strictly validated LLM path plus a deterministic heuristic fallback; fully usable offline with no API key; safe degradation with a visible `degraded` flag when the LLM fails
@@ -17,7 +17,7 @@ The ChatBI query-engine groundwork; every item below still runs in production to
 - **Agent capability deepening (Phase 13)**: observation-driven replanning (the dispatch trace is fed back to the planner under a hard Max-Steps budget), comparison questions decomposed into per-entity queries answered side by side, a reflection layer self-checking result sufficiency (with one bounded follow-up query when needed)
 - **Observability (Phases 11, 12)**: audit snapshots, structured JSON logs (request_id threading, error/warning/info severity discipline), QPS and percentile metrics
 
-## Enterprise upgrade layer (Phase 14, the `core/` packages)
+## Capability upgrade layer (Phase 14, the `core/` packages)
 
 The Data Agent capability layer on top of the core pipeline.
 
