@@ -2,7 +2,7 @@
 
 本文件汇总 DataAgent 全项目的技术栈选型结论，供项目维护与面试问答统一使用。
 每一节回答四件事：选了什么、和哪些主流候选比过、为什么选它、承担了什么代价。
-所有结论以当前仓库代码为准（更新至 2026-12-28 安全基础库替换与 MCP 服务端接入之后）。
+所有结论以当前仓库代码为准（更新至 2026-12-28 安全基础库替换、MCP 服务端接入与后端取舍口径整理之后）。
 
 与既有[选型复盘矩阵](../designs/2026-10-26-tech-stack-selection-retrospective-analysis.md)
 的关系：那份文档按演进期次补记历史决策，保留作档案；本文件面向当前代码做全栈梳理。
@@ -22,7 +22,7 @@
 | 编排框架 | LangGraph（精确 pin） | 自研状态机、LangChain、Dify / Coze、AutoGen |
 | Web 与流式 | FastAPI + uvicorn、SSE | Flask / Django、WebSocket、轮询 |
 | 模型网关 | 自研四协议适配 + `http.client` | OpenAI SDK、litellm、LangChain ChatModel |
-| 默认分析引擎 | DuckDB（锁 `<2.0`） | SQLite、PostgreSQL、ClickHouse |
+| 默认分析引擎 | DuckDB（锁 `<2.0`） | SQLite、MySQL、PostgreSQL、ClickHouse |
 | 检索 / RAG | bigram TF-IDF 口径检索，不建外挂文档库 | Milvus / Chroma 向量库 + Embedding + Reranker |
 | 认证与安全存储 | PyJWT（JWT + Session 双轨）、AESGCM、PBKDF2 | 纯 Session / 纯 JWT、bcrypt / Argon2、不加密 |
 | 工具对外暴露 | 官方 `mcp` SDK（FastMCP）薄适配暴露受控工具 | 自写 MCP 协议、直开放数据库连接、MCP 客户端网关 |
@@ -235,17 +235,54 @@ SQL 静态审计为什么用 sqlglot（见 `exec/` 下审计模块）：
 
 ## 第四部分 数据库、驱动与执行护栏
 
-### S12 默认分析引擎：DuckDB（为什么不用 SQLite / PostgreSQL / pandas）
+### S12 默认分析引擎：DuckDB（为什么默认不用 MySQL / SQLite / PostgreSQL / ClickHouse）
 
 代码锚点：[exec/engine/duckdb_adapter.py](../../exec/engine/duckdb_adapter.py)、
-[mock/init_duckdb.py](../../mock/init_duckdb.py)。
+[mock/init_duckdb.py](../../mock/init_duckdb.py)、[config/settings.py](../../config/settings.py)
+（`DB_BACKEND` 默认 `duckdb`，`DB_PATH` 为项目根目录 `analytics_sandbox.duckdb`）。
 
-| 候选 | 分析查询能力 | 本地部署成本 | 结论 |
+先分清两个存储角色，避免把问题问混：
+**分析查询引擎**负责数仓表的 `GROUP BY`、多表关联、窗口聚合和趋势补零；
+**应用状态存储**负责会话记忆、登录态、限流计数和 LangGraph 执行快照。
+本项目分析引擎默认用 DuckDB，而应用状态存储本身就在用 SQLite（`STATE_STORE_DB`、
+`ORCHESTRATOR_CHECKPOINT_DB`，见 S23）。所以「为什么分析查询不用 SQLite」不是否定 SQLite，
+而是两种负载不匹配同一份引擎。
+
+| 候选 | 存储与执行模型 | 本地启动成本 | 在本项目的适配点与结论 |
 | --- | --- | --- | --- |
-| DuckDB（选定） | 列式在线分析处理 (Online Analytical Processing, OLAP)，窗口函数、`generate_series`、补零日期序列原生支持 | 嵌入式单文件，进程内加载，无需起数据库服务 | 选定。`python -m mock.init_duckdb` 后立即可查 |
-| SQLite | 行式在线事务处理 (Online Transaction Processing, OLTP)，窗口支持弱 | 零部署 | 聚合与跨表分析效率低 |
-| PostgreSQL / MySQL 作为默认 | SQL 能力强 | 要先装服务端、建账号、配权限，首次启动门槛高 | 作为可切换后端接入，不作为默认零门槛引擎 |
-| pandas 读进内存算 | 小数据方便 | 零服务 | SQL 语义、关联与执行计划熔断全部要自己实现 |
+| **DuckDB**（默认选定） | 嵌入式**列式**分析引擎，向量化执行；原生窗口函数、`generate_series`、时间分桶与日期补零 | `pip install duckdb` 即可，单文件进程内打开，无需起服务、建账号 | 默认引擎。`python -m mock.init_duckdb` 生成单文件后立即查；golden 期望 SQL 与快照哈希都锚定它 |
+| **SQLite** | 嵌入式**行式**事务引擎；支持窗口函数和 CTE，但存储布局与执行器面向按行读写的事务负载设计 | 零部署（Python 标准库自带） | 不适合作为聚合分析默认引擎：多表扫描与汇总不走列式向量化路径。在本项目负责状态 KV 与 `SqliteSaver`（S23），各管各的负载 |
+| **MySQL**（不作为默认） | InnoDB 行式存储，面向在线事务；MySQL 8 支持窗口函数与 CTE | 需安装/启动 MySQL 服务端，初始化账号、库表与字符集配置 | 作为可切换后端保留并跑 CI parity，命中简历初筛常见关键词；不设为默认是因为本地首次跑通要多维护一个数据库服务 |
+| **PostgreSQL**（不作为默认） | 行式存储为主，SQL 与窗口能力完整 | 需安装/启动服务端并配置连接与权限 | 与 MySQL 同理：作为可切换后端保留，通用后端代表性比 Hive 强，但本地默认仍选零服务的 DuckDB |
+| **ClickHouse**（不作为默认） | 服务端列式 OLAP，面向大规模明细扫描与高吞吐分析服务 | 需起 ClickHouse 服务容器并灌数，CI 单开 `clickhouse-parity` | 分析能力与 DuckDB 同类，但本地演示和离线评测引入常驻服务成本高；适合作为服务端 OLAP 后端代表而非零配置默认项 |
+| pandas 读进内存算 | 进程内 DataFrame 计算 | 零服务 | 不负责 SQL 方言生成、关联执行计划扫描预检和只读护栏，不能替代执行引擎层 |
+
+选 DuckDB 作默认的四个直接原因（面试按这四条讲，不讲「越冷门越高级」）：
+
+1. **负载类型对得上**：智能问数生成的是聚合、窗口、分组和趋势查询，列式向量化引擎就是处理这类 SQL 的；
+   事务型行存引擎（MySQL / SQLite）也能跑出结果，但默认引擎要服务的是分析负载。
+2. **零服务 + 结果可复现**：数据文件固定在 `analytics_sandbox.duckdb`，配合 `AS_OF_DATE = 2025-12-31`
+   与随机种子 `42`（见 S26），换台机器 clone 下来不用装数据库服务就能重建同一份数仓、跑出同一份快照哈希。
+   golden 的期望 SQL 字符串固定锚定 DuckDB 方言，保证评测基线唯一。
+3. **SQL 由编译器生成，换默认引擎不等于推翻系统**：模型只产 DSL，MySQL / PostgreSQL / ClickHouse
+   都能通过 `DB_BACKEND` 切过去跑同一批查询（见 S13），DuckDB 只是「本地默认 + 评测锚点」。
+4. **版本上界主动锁在 `<2.0`**（`requirements.txt`）：2026-10-22 CI 事故中 DuckDB 2.0 把部分聚合计划
+   折叠成单算子，导致 `EXPLAIN ANALYZE` 缺算子行数、扫描预检熔断静默失效（详见 S2）。锁定有实测事故依据，
+   不是为了追新。
+
+外部生态证据（支撑「DuckDB 不是野路子」，不支撑「它比 MySQL 更常见」这类过度说法）：
+
+- **治理与开源属性稳定**：按 [DuckDB 官方 FAQ](https://duckdb.org/faq)，DuckDB 采用 MIT 许可证，
+  知识产权归非营利 DuckDB 基金会持有；核心团队所在的 DuckLabs 于 2026 年 9 月加入 AWS 后，
+  项目知识产权与开源归属不变。
+- **数据工具链有真实集成**：同一份官方 FAQ 把 `dbt-duckdb` 列为官方关联项目；商业公司 MotherDuck
+  的云分析平台直接构建在 DuckDB 之上。说明它不是个人玩具项目，而是数据工程与 BI 工具链里的常见组件。
+- **Python 本地分析正是它的主流用法**：DuckDB 官方 2024 年 500+ 人用户调查
+  （[DuckDB User Survey Analysis](https://duckdb.org/2024/10/04/duckdb-user-survey-analysis)）显示，
+  73% 受访者使用 Python API，87% 在笔记本电脑上运行 DuckDB——与本项目「Python 进程内嵌分析引擎」用法一致。
+- **诚实边界**：在通用 CRUD 个人项目里 MySQL/SQLite 确实比 DuckDB 常见；DuckDB 不作为简历机器初筛的
+  主力关键词（初筛关键词策略见 S13 与[基座与后端策略说明](baseline-and-backend-strategy.md)），
+  它的价值在默认引擎选型合理、本地可复现、面试能讲清列存/行存差别。
 
 ### S13 多后端矩阵：EngineAdapter 协议 + dialect 渲染层分离
 
@@ -267,6 +304,18 @@ golden 一致性策略（`docs/guides/quality.md` 与 CI 有门禁）：
 - golden 的期望 SQL 字符串固定锚定 DuckDB 方言；
 - 其余四个后端各自在 CI 服务容器里跑 `tests/test_*_backend_parity.py`，比较执行结果与 DSL 契约一致性，
   防止方言渲染分支写错。
+
+五后端保留策略（2026-12-28 结论，详见
+[基座稳定性与后端策略说明](baseline-and-backend-strategy.md)）：
+
+- **代码五个全留，不删 adapter**：`exec/engine/__init__.py` 的 `_ADAPTER_FACTORIES` 用
+  `_lazy_factory` 惰性 import 非 DuckDB adapter，未装对应驱动且默认走 DuckDB 时不会被 import，
+  保留代码的运行时成本接近零；删掉则会牵动护栏、mock DDL、前端、测试与 CI，属于无收益重构。
+- **简历关键词与代码保留分开处理**：机器/AI 初筛读的是简历文字，不读仓库目录。简历数据库栏写
+  `MySQL / PostgreSQL / ClickHouse / DuckDB`（MySQL、PostgreSQL 吃通用岗初筛；ClickHouse 吃数据问数岗与
+  「Hive/Spark/Doris/ClickHouse 至少一种」要求；DuckDB 讲默认选型），**Hive 不写成简历亮点**，
+  保留在代码里作为「方言与驱动差异收敛在 adapter 层」的验证实例。
+- 一致性红线：简历写上去的每一种后端，仓库里都必须有真实 adapter 和可运行的 parity 证据，不能只堆名词。
 
 ### S14 数据库驱动选型（连 Windows 装包问题都能答上来）
 
@@ -701,3 +750,19 @@ DSL 和编译出的 SQL 是否和期望一致，快照层在 DuckDB 里真跑出
 一句话定位：MCP 只是多开一个协议入口，外部模型（包括不受我提示词约束的 Claude）调进来的请求照样过
 编译期 RLS 和契约校验，反而验证了「笼子对不受控模型也成立」。MCP 和 Function Calling 不冲突：前者是
 跨进程工具协议，后者是模型 API 的工具声明格式；我在 MCP 里暴露的低层工具入参仍然是一份完整 DSL。
+
+**Q12：默认引擎为什么用 DuckDB，不用大家更熟悉的 MySQL 或 SQLite？DuckDB 会不会太小众？**
+按 S12 的事实答，分三层。第一，问数查的是聚合和窗口，DuckDB 是嵌入式列式分析引擎，匹配这类负载；
+SQLite 也是嵌入式，但它是行式事务引擎，而且我项目里状态 KV 和图快照本来就用 SQLite，不是不用它，
+是让它干擅长的活。MySQL 要起服务端、配账号，不适合当「clone 下来一条命令就跑」的默认项。第二，
+DuckDB 不算冷门玩具：MIT 开源、基金会持有产权，官方关联项目里有 `dbt-duckdb`，官方调查里 73% 用户走
+Python API，我这个用法正是主流场景。第三，我不拿它当简历初筛的主力数据库词——简历写 MySQL、PostgreSQL、
+ClickHouse 吃关键词，它们在我项目里都有真 adapter 和 CI parity 证据；DuckDB 负责本地零配置和 golden 基线。
+
+**Q13：五个后端都是你写的，是不是都很熟？有没有必要砍掉几个？**
+不吹都熟，按 S13 和[基座稳定性与后端策略说明](baseline-and-backend-strategy.md)答：
+代码五个全留，因为非默认 adapter 是惰性 import，留着不占运行时成本，砍 Hive 反而要动护栏、建表、
+前端和测试几十个文件。默认 DuckDB 和抽象层 `EngineAdapter`、方言渲染 `compiler/dialect/` 我讲得最深；
+MySQL/PostgreSQL/ClickHouse 能讲连接配置、驱动选型和 parity 验证；Hive 主要是验证 HTTP transport 与
+方言差异收敛，HiveServer2 和 Hadoop 运维不是我主攻方向。多后端的意义是证明后端差异没漏进语义层，
+不是宣称自己运维过五种数据库集群。
