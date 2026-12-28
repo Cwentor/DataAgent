@@ -108,7 +108,7 @@ CI (`.github/workflows/ci.yml`) runs black / ruff / docs link check, the full py
 
 ## Documentation
 
-[Quick start](docs/guides/quickstart.md) · [Architecture & design](docs/guides/architecture.md) · [Feature overview](docs/guides/features.en.md) · [Configuration](docs/guides/configuration.md) · [Web UI & API](docs/guides/api.md) · [Security model](docs/guides/security.md) · [Quality assurance](docs/guides/quality.md) · [Roadmap](docs/guides/roadmap.md) · [Interactive architecture diagram](https://cwentor.github.io/DataAgent/) · [Docs index](docs/README.md) · [Engineering conventions](AGENTS.md)
+[Quick start](docs/guides/quickstart.md) · [Architecture & design](docs/guides/architecture.md) · [Feature overview](docs/guides/features.en.md) · [Configuration](docs/guides/configuration.md) · [Web UI & API](docs/guides/api.md) · [Security model](docs/guides/security.md) · [Quality assurance](docs/guides/quality.md) · [Tech stack](docs/guides/tech-stack.md) · [Roadmap](docs/guides/roadmap.md) · [Interactive architecture diagram](https://cwentor.github.io/DataAgent/) · [Docs index](docs/README.md) · [Engineering conventions](AGENTS.md)
 
 ## Contributing
 

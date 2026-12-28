@@ -1,5 +1,9 @@
 # 技术栈选型对比｜第一至十六期基础栈复盘矩阵（2026-10-26 补记）
 
+> 2026-12-28 起，反映当前代码实现的全栈选型说明与面试对比口径见
+> [guides/tech-stack.md](../guides/tech-stack.md)（含 API Key 加密改 AESGCM、JWT 改 PyJWT、
+> 模型传输实为 `http.client` 等更新）；本文件保留按期次归档的历史复盘记录。
+
 > 性质说明：`docs/plans/` 存档自 2026-09-15 起，**第一至十六期（ChatBI 基础栈
 > 与早期演进：semantic → compiler → exec → present、auth、audit、persistence、
 > providers、web 工作台、eval golden、mock 数仓 v1 等）无逐期设计文档存档**。

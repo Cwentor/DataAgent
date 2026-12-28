@@ -108,7 +108,7 @@ CI（`.github/workflows/ci.yml`）跑 black / ruff / 文档链接检查、全量
 
 ## 文档
 
-[快速开始](docs/guides/quickstart.md) · [架构与设计](docs/guides/architecture.md) · [特性总览](docs/guides/features.md)（[EN](docs/guides/features.en.md)） · [环境配置](docs/guides/configuration.md) · [Web UI 与 API](docs/guides/api.md) · [安全模型](docs/guides/security.md) · [质量保障](docs/guides/quality.md) · [演进里程碑](docs/guides/roadmap.md) · [交互式架构图](https://cwentor.github.io/DataAgent/) · [文档索引](docs/README.md) · [工程约定](AGENTS.md)
+[快速开始](docs/guides/quickstart.md) · [架构与设计](docs/guides/architecture.md) · [特性总览](docs/guides/features.md)（[EN](docs/guides/features.en.md)） · [环境配置](docs/guides/configuration.md) · [Web UI 与 API](docs/guides/api.md) · [安全模型](docs/guides/security.md) · [质量保障](docs/guides/quality.md) · [技术栈选型](docs/guides/tech-stack.md) · [演进里程碑](docs/guides/roadmap.md) · [交互式架构图](https://cwentor.github.io/DataAgent/) · [文档索引](docs/README.md) · [工程约定](AGENTS.md)
 
 ## 贡献
 
