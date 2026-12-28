@@ -90,8 +90,8 @@ DuckDB 的 `EXPLAIN ANALYZE` 会把查询**真的执行一遍**，所以"先计�
 - 供应商**全部由用户自行添加，无预置条目**（历史版本写入的预置条目会在加载时自动清理
   并生成 `.bak` 备份）；控制面（设置界面 / `/api/settings/providers`）接受 OpenAI Chat、
   OpenAI Responses、Anthropic 三种协议，适配层另含 Gemini 协议适配（控制面暂不放通）；
-- API Key **落盘加密**（Encrypt-then-MAC，纯标准库实现）：文件内容不含明文，
-  历史 JSON 中的明文 Key 会在加载时自动迁移为加密格式；
+- API Key **落盘加密**（AES-256-GCM，`cryptography` 库 AESGCM）：文件内容不含明文，
+  历史 JSON 中的明文 Key 与旧 `enc1$` 格式密文会在加载时自动迁移为 `enc2$` 格式；
 - API Key 只应通过工作台设置界面或 API 端点写入服务端加密存储；不要把任何可用凭据
   写入源码、示例、测试或仓库内任何文件；
 - 加密主密钥取 `PROVIDERS_ENC_SECRET`（优先），缺省回退 `AUTH_JWT_SECRET`。

@@ -162,7 +162,7 @@ def test_store_key_encrypted_at_rest(tmp_path):
     )
     raw = path.read_text(encoding="utf-8")
     assert c1_key not in raw  # 落盘不含明文
-    assert "enc1$" in raw  # 加密格式标记
+    assert "enc2$" in raw  # 加密格式标记
     assert store.reveal_key("c1") == c1_key  # 受控查看可还原
     assert store.reveal_key("nope") is None
 
