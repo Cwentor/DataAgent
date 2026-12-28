@@ -42,7 +42,7 @@ python -m web.server 8000
 
 Open <http://127.0.0.1:8000> and log in as `admin / admin123` (`analyst` and `bob` are restricted demo accounts, see [Security model](docs/guides/security.md)).
 
-With no `LLM_API_KEY`, the Agent falls back to the deterministic heuristic path: common questions are answered, and those it cannot handle are refused explicitly. To exercise the LLM path for free, start the local mock endpoint with `python tools/mock_llm_server.py 8765` and point `LLM_BASE_URL` at `http://127.0.0.1:8765/v1`. For a real model, copy `.env.example` to `.env` and fill in `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`. See [Quick start](docs/guides/quickstart.md).
+With no `LLM_API_KEY`, the Agent falls back to a rule-based path (no model calls): common questions are answered, and those it cannot handle are refused explicitly. To exercise the LLM path for free, start the local mock endpoint with `python tools/mock_llm_server.py 8765` and point `LLM_BASE_URL` at `http://127.0.0.1:8765/v1`. For a real model, copy `.env.example` to `.env` and fill in `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`. See [Quick start](docs/guides/quickstart.md).
 
 ## A real example
 
@@ -71,9 +71,9 @@ WHERE f.order_status = '1002'
 
 ## Two trade-offs worth digging into
 
-**Why not let the model write SQL and validate it afterwards.** Read-only checks and permission checks catch destructive statements, but not wrong metric definitions, JOINs against the wrong table, or a missing row-level filter. So the model's output is narrowed to an enum-bounded JSON contract (Pydantic `extra="forbid"`; fields, operators and aggregations must come from a whitelist), and SQL is produced only by `compiler/`. Permissions, join rules and dialect handling all happen at compile time; adding a backend means one renderer under `compiler/dialect/` plus two adapter registrations. The cost is bounded expressiveness: questions beyond the DSL first go through `core/retrieval/sql_lift.py` to be transpiled back into the DSL, and what cannot be lifted goes through an approved, governed exploration path rather than raw SQL.
+**Why not let the model write SQL and validate it afterwards.** Read-only checks and permission checks catch destructive statements, but not wrong metric definitions, JOINs against the wrong table, or a missing row-level filter. So the model's output is narrowed to an enum-bounded JSON contract (Pydantic `extra="forbid"`; fields, operators and aggregations must come from a whitelist), and SQL is produced only by `compiler/`. Permissions, join rules and dialect handling all happen at compile time; adding a backend means one renderer under `compiler/dialect/` plus two adapter registrations. The cost is bounded expressiveness: questions beyond the DSL first go through `core/retrieval/sql_lift.py` to be transpiled back into the DSL; what cannot be lifted runs as an exploration query on a restricted view after human approval, rather than raw SQL.
 
-**What happens when the model gets it wrong or compilation fails.** Errors from the compiler and execution layer are fed back verbatim so the model can rewrite the DSL, with a bounded retry budget (`SQL_SELF_HEAL_MAX_RETRIES`, default 3). When the orchestrator replans, a summary of the last failure (`error_context`) is injected into the next plan — no retries without information. When the lifting gate refuses a transpile, the missing fields or capabilities are returned as an explicit list (at most 2 more attempts). If ambiguity remains after clarification, the answer carries its `assumptions` instead of silently guessing; refusal with a stated reason is the last resort.
+**What happens when the model gets it wrong or compilation fails.** Errors from the compiler and execution layer are fed back verbatim so the model can rewrite the DSL, with a bounded retry budget (`SQL_SELF_HEAL_MAX_RETRIES`, default 3). When the orchestrator replans, a summary of the last failure (`error_context`) is injected into the next plan — no retries without information. When transpiling fails, the missing fields or capabilities are returned as an explicit list (at most 2 more attempts). If ambiguity remains after clarification, the answer carries its `assumptions` instead of silently guessing; refusal with a stated reason is the last resort.
 
 More detail in [Architecture & design](docs/guides/architecture.md) and [Feature overview](docs/guides/features.en.md).
 
@@ -82,7 +82,7 @@ More detail in [Architecture & design](docs/guides/architecture.md) and [Feature
 - Read-only: it never writes to or alters the warehouse, and SQL produced by the model is never executed directly.
 - Only verified against the bundled Gmall e-commerce mock warehouse. Another business domain means editing `config/semantic.json` (fields, metrics, enums); this is not a turnkey BI product.
 - Local single-machine use by default. Before exposing it, replace `AUTH_JWT_SECRET`, set `AUTH_STRICT=1`, and configure `AUTH_SESSION_DB` for multiple workers — see the production notes in [Configuration](docs/guides/configuration.md).
-- With no key, the heuristic path covers common questions; rarer phrasings are refused rather than guessed.
+- With no key, the rule-based fallback covers common questions; rarer phrasings are refused rather than guessed.
 - DuckDB is the default execution backend; MySQL / PostgreSQL / ClickHouse / Hive need your own instances and each has a service-level CI gate on real containers.
 
 | `DB_BACKEND` | Build the warehouse | Parity regression |
@@ -99,8 +99,8 @@ Connection strings, CI images and other settings live in `.env.example` and [Con
 
 ```bash
 python -m pytest -q
-python -m eval.eval_runner                  # oracle: compiler and results only
-python -m eval.eval_runner --pipeline agent # end to end; heuristic without a key
+python -m eval.eval_runner                  # oracle: compiler and results only, no model
+python -m eval.eval_runner --pipeline agent # end to end; rule-based fallback without a key
 python -m eval.intent_eval                  # 12 intent-routing cases
 ```
 

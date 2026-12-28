@@ -1,12 +1,13 @@
 # 项目概述
 
-这是一个规格驱动（Spec-Driven）的企业级 Data Agent 项目：主语言 Python 3.12
-（`requires-python >= 3.11`），FastAPI + uvicorn 提供服务，LangGraph 做单引擎图式编排，
+这是一个本地运行的自然语言问数项目（Data Agent）：主语言 Python 3.12
+（`requires-python >= 3.11`），FastAPI + uvicorn 提供服务，LangGraph 编排多步流程，
 Pydantic V2 做契约校验，sqlglot 做 SQL 静态审计，默认分析引擎为 DuckDB，可切换
 MySQL / PostgreSQL / ClickHouse / Hive 四种后端。
 
-架构核心是「自然语言 → DSL(JSON) → 确定性 SQL → 执行引擎」三段式：LLM 只产出契约内的
-DSL，SQL 一律由确定性编译器生成，从根源杜绝裸 SQL、越权与注入。
+主链路是「自然语言 → DSL(JSON) → 确定性 SQL → 执行引擎」：LLM 只产出契约内的
+DSL，SQL 一律由编译器生成，模型产出的语句永远不会直接执行；权限、指标口径和
+连表规则在编译 SQL 时注入。
 
 ---
 

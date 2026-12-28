@@ -2,7 +2,7 @@
 
 ## 架构总览
 
-DataAgent 在"受控 DSL → 确定性 SQL"核心链路之上，叠加图式编排、沙箱分析、归因技能与多模型供应商网关，构成企业级 Data Agent：
+DataAgent 是一个本地运行的自然语言问数工具：模型只负责把问题转成一份受限的 JSON 查询描述（DSL），SQL 由编译器生成。在"问题 → DSL → SQL → 结果"这条主链路之外，还叠了 LangGraph 多步编排、沙箱分析、几个归因分析技能和多模型供应商接入：
 
 ```mermaid
 flowchart LR

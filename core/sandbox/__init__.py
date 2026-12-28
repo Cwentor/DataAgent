@@ -1,4 +1,4 @@
-"""sandbox 包：多租户安全代码解释器（Execution Plane）。
+"""sandbox 包：受限环境里的代码解释器（沙箱）。
 
 隔离模型（纵深防御，按强制强度递进）：
 1. 静态层 ``ast_guard``：执行前 AST 解析，拦截危险 import / 危险调用

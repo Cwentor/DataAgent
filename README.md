@@ -42,7 +42,7 @@ python -m web.server 8000
 
 打开 <http://127.0.0.1:8000>，用 `admin / admin123` 登录（`analyst`、`bob` 两个受限账号见[安全模型](docs/guides/security.md)）。
 
-没配 `LLM_API_KEY` 时，Agent 自动走确定性启发式路径，常见问数能答，答不了的会明说。想看模型链路又不想花钱：`python tools/mock_llm_server.py 8765` 起本地模拟端点，再把 `LLM_BASE_URL` 指到 `http://127.0.0.1:8765/v1`。接真模型就复制 `.env.example` 为 `.env`，填 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`。详见[快速开始](docs/guides/quickstart.md)。
+没配 `LLM_API_KEY` 时，Agent 自动改走规则兜底（不调用模型），常见问数能答，答不了的会明说。想看模型链路又不想花钱：`python tools/mock_llm_server.py 8765` 起本地模拟端点，再把 `LLM_BASE_URL` 指到 `http://127.0.0.1:8765/v1`。接真模型就复制 `.env.example` 为 `.env`，填 `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL`。详见[快速开始](docs/guides/quickstart.md)。
 
 ## 一个真实例子
 
@@ -71,9 +71,9 @@ WHERE f.order_status = '1002'
 
 ## 两个可以深聊的取舍
 
-**为什么不让模型直接写 SQL，再拿校验去卡。** 只读检查和权限校验能拦住破坏性语句，但拦不住口径写错、JOIN 连错表、行级过滤漏带。所以模型输出被收窄成一份枚举受限的 JSON（Pydantic `extra="forbid"`，字段、操作符、聚合只能从白名单里选），SQL 只由 `compiler/` 生成，权限、连表规则和方言都在编译期处理；新增后端只加一个 `compiler/dialect/` 渲染器和两行 adapter 登记。代价是 DSL 表达力有上限：超出口径的问法先经 `core/retrieval/sql_lift.py` 尝试转译回 DSL，转不回来的走审批后的受控探索，而不是放开裸 SQL。
+**为什么不让模型直接写 SQL，再拿校验去卡。** 只读检查和权限校验能拦住破坏性语句，但拦不住口径写错、JOIN 连错表、行级过滤漏带。所以模型输出被收窄成一份枚举受限的 JSON（Pydantic `extra="forbid"`，字段、操作符、聚合只能从白名单里选），SQL 只由 `compiler/` 生成，权限、连表规则和方言都在编译期处理；新增后端只加一个 `compiler/dialect/` 渲染器和两行 adapter 登记。代价是 DSL 能表达的东西有限：超出这个范围的问法，先由 `core/retrieval/sql_lift.py` 尝试转译回 DSL；转不回来的，经人工审批后在受限视图上执行探索查询，而不是放开裸 SQL。
 
-**模型写错或编译失败之后怎么收场。** 编译器和执行层报出的错原样喂回模型改 DSL，重试有上限（`SQL_SELF_HEAL_MAX_RETRIES`，默认 3）；编排链路重规划时把最近一次失败摘要（`error_context`）注入下一次规划，不做无信息重试。提升闸门拒绝转译时，把缺的字段或能力列成清单喂回去（≤2 次）。多轮澄清后仍有歧义，不静默猜口径，带 `assumptions` 作答；确实答不了才拒答并说明原因。
+**模型写错或编译失败之后怎么收场。** 编译器和执行层报出的错原样喂回模型改 DSL，重试有上限（`SQL_SELF_HEAL_MAX_RETRIES`，默认 3）；编排链路重规划时把最近一次失败摘要（`error_context`）注入下一次规划，不做无信息重试。转译失败时，把缺的字段或能力列成清单喂回去（≤2 次）。多轮澄清后仍有歧义，不静默猜口径，带 `assumptions` 作答；确实答不了才拒答并说明原因。
 
 更多机制见[架构与设计](docs/guides/architecture.md)与[特性总览](docs/guides/features.md)。
 
@@ -82,7 +82,7 @@ WHERE f.order_status = '1002'
 - 只读：不写库、不改数据；模型产出的 SQL 永远不会直接执行。
 - 只在仓库自带的 Gmall 电商 mock 数仓上验证过。换业务域要改 `config/semantic.json`（字段、指标、枚举值），不是开箱即用的通用 BI。
 - 默认单机本地运行。要对外提供服务，先换 `AUTH_JWT_SECRET`、设 `AUTH_STRICT=1`，多 worker 时配 `AUTH_SESSION_DB`，详见[环境配置](docs/guides/configuration.md)的生产注意事项。
-- 没配 Key 时走的启发式路径覆盖常见问法，冷门问法会拒答，不会编。
+- 没配 Key 时走的规则兜底只覆盖常见问法，冷门问法会拒答，不会编。
 - 默认执行后端是 DuckDB；MySQL / PostgreSQL / ClickHouse / Hive 需要自备实例，各有真实容器上的服务级 CI 门禁。
 
 | `DB_BACKEND` | 建仓 | 一致性回归 |
@@ -99,8 +99,8 @@ WHERE f.order_status = '1002'
 
 ```bash
 python -m pytest -q
-python -m eval.eval_runner                  # oracle：只测 DSL → SQL 编译与结果
-python -m eval.eval_runner --pipeline agent # 端到端；无 Key 时走启发式
+python -m eval.eval_runner                  # oracle：只测编译器和结果，不经过模型
+python -m eval.eval_runner --pipeline agent # 端到端；无 Key 时走规则兜底
 python -m eval.intent_eval                  # 12 条意图路由用例
 ```
 

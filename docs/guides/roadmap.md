@@ -1,6 +1,6 @@
 # 演进里程碑
 
-项目从规格驱动的 ChatBI 问数引擎起步，已完成向企业级 Data Agent（数据智能体）的演进：在"受控 DSL → 确定性 SQL"核心链路之上，叠加图式编排、沙箱分析、归因技能与多模型供应商网关。
+项目从 ChatBI 问数引擎起步，后来在"受控 DSL → 确定性 SQL"主链路之上，陆续加了图式编排、沙箱分析、归因技能和多模型供应商网关，演进成现在的 Data Agent。
 
 | 阶段 | 能力 | 状态 |
 | --- | --- | --- |
@@ -17,7 +17,7 @@
 | 十一期 | 执行层资源治理、自愈、审计与结构化日志 | ✅ |
 | 十二期 | 注入防御、只读白名单、登录限流、SQLite 会话、启动强校验、可观测性 | ✅ |
 | 十三期 | Agent 能力深化：观察驱动重规划、对比型问题分解与跨步综合、反思层结果充分性自检 | ✅ |
-| 十四期 | 企业级 DataAgent 升级层（`core/`）：StateGraph 六节点编排、沙箱代码解释器、归因技能包（熵下钻 / 分解树 / DTW / Holt-Winters / Shapley）、PII 脱敏与 ParquetRef 数据交换、裸 SQL 网关 | ✅ |
+| 十四期 | 能力升级层（`core/`）：StateGraph 六节点编排、沙箱代码解释器、归因技能包（熵下钻 / 分解树 / DTW / Holt-Winters / Shapley）、PII 脱敏与 ParquetRef 数据交换、裸 SQL 网关 | ✅ |
 | 十五期 | 双栏交互式工作台与 SSE 流式编排：九类事件实时推送、任务 DAG 时间线、产物画布、HITL 澄清交互 | ✅ |
 | 十六期 | 多模型供应商网关（`providers/`）：OpenAI Chat / Responses、Anthropic、Gemini 四协议适配，API Key 落盘加密，连通性探测与请求级模型切换 | ✅ |
 | 十七期 | Agent 架构演进（`core/orchestrator/`）：LangGraph 单引擎收敛、interrupt 泛化与 L1-L4 自主性分级（Plan Mode）、Subagent fan-out 预算硬顶 | ✅ |

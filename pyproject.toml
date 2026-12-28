@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dataagent"
 version = "0.1.0"
-description = "Spec-driven enterprise Data Agent: NL -> DSL -> deterministic SQL"
+description = "Data Agent: natural language -> controlled JSON DSL -> deterministic SQL"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

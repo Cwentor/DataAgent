@@ -14,7 +14,7 @@
   限权 builtins + 进程隔离承担）。
 
 安全边界说明（诚实标注，不虚报）：子进程后端的隔离强度弱于容器后端，
-适用于受信任的单机/开发场景；生产多租户部署应启用 DockerBackend。
+适用于受信任的单机/开发场景；需要同时隔离多个用户时，应启用 DockerBackend。
 """
 
 from __future__ import annotations
