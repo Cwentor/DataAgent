@@ -30,7 +30,13 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from providers.crypto import decrypt_secret, encrypt_secret, is_encrypted, normalize_master
+from providers.crypto import (
+    decrypt_secret,
+    encrypt_secret,
+    is_encrypted,
+    is_legacy_encrypted,
+    normalize_master,
+)
 from providers.models import (
     ModelItem,
     ProviderConfig,
@@ -143,6 +149,8 @@ class ProviderStore:
             if not provider.api_key:
                 continue
             if is_encrypted(provider.api_key):
+                if is_legacy_encrypted(provider.api_key):
+                    migrated = True  # 旧 enc1 格式：加载即重加密为 enc2 写回
                 provider.api_key = decrypt_secret(provider.api_key, self._key())
             else:
                 migrated = True  # 历史明文：加载即触发一次性加密写回

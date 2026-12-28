@@ -80,7 +80,7 @@ edit 须附修改指令）；请求级模型切换 `provider_id` + `model_id`。
 添加；支持 OpenAI Chat、OpenAI Responses、Anthropic 三种协议，适配层另含 Gemini 协议）。
 设计约束：
 
-- API Key 落盘加密存储（`providers/crypto.py`，Encrypt-then-MAC），列表/详情响应**完全不含
+- API Key 落盘加密存储（`providers/crypto.py`，AES-256-GCM），列表/详情响应**完全不含
   `api_key` 字段**；编辑时留空即保留服务端原 Key；
 - 连通性探测的业务失败（401/429/超时等）以 HTTP 200 + `success=false` 返回，与传输层错误
   （404 供应商不存在 / 400 参数非法）严格区分；
