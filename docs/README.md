@@ -35,7 +35,7 @@
 [开发手册](guides/development.md) · [环境配置](guides/configuration.md) ·
 [Web UI 与 API](guides/api.md) · [安全模型](guides/security.md) ·
 [质量保障](guides/quality.md) · [演进里程碑](guides/roadmap.md) ·
-[技术栈选型说明](guides/tech-stack.md)
+[技术栈选型说明](guides/tech-stack.md) · [基座稳定性与后端策略](guides/baseline-and-backend-strategy.md)
 
 ## 四、期次总索引
 
